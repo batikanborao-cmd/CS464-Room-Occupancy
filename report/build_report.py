@@ -54,9 +54,10 @@ p("We will also test how performance changes when sensors are removed, measureme
   "are missing. The final study will compare Logistic Regression, Random Forest, XGBoost and a Multi-Layer "
   "Perceptron on the same day-based evaluation protocol.")
 p("This progress report covers the first phase: dataset analysis, the fixed train/validation/test split that all "
-  "later experiments will share, and initial results of a Random Forest baseline. The baseline performs well on "
-  "the test day (macro-F1 0.906) but much worse on the validation days; for example, class-3 F1 falls from 0.901 "
-  "on 23 December 2017 to 0.063 on 10 January 2018.")
+  "later experiments will share, initial results of a Random Forest and a Logistic Regression, and a first sensor "
+  "ablation on the validation split. Both untuned models score much higher on the test day than on the validation "
+  "days (macro-F1 0.906 versus 0.429 for Random Forest, 0.995 versus 0.582 for Logistic Regression), so the result "
+  "depends strongly on which day is evaluated.")
 
 h1("Dataset")
 h2("Dataset Analysis")
@@ -91,10 +92,11 @@ fig("feature_by_class.png", "Distribution of six features per class (box = inter
 
 h2("Dataset Preprocessing")
 p("**Split.** Consecutive readings 30 s apart are nearly identical, so a random split puts near-duplicates of test "
-  "samples into training and gives optimistic scores (Section 6.4). Following our TA's feedback, we use a "
+  "samples into training and gives optimistic scores (Section 6.5). Following our TA's feedback, we use a "
   "**day-based split** in which validation days are separate from test days, and **the same split is used for "
   "every model and experiment** (defined once in the code). Because only three days are occupied, each split "
-  "receives exactly one occupied day, plus empty days to balance sizes (Table 3, Figure 3).")
+  "receives exactly one occupied day, plus empty days to balance sizes (Table 3, Figure 3). The code checks "
+  "that no calendar day appears in more than one split.")
 table("Fixed day-based split and samples per class",
       ["Split", "Days", "0", "1", "2", "3", "Total"],
       [["Train", "22, 24, 25, 26 Dec 2017", "4,480", "205", "257", "363", "5,305 (52%)"],
@@ -107,8 +109,8 @@ p("Train and test contain all four classes. The validation days contain no class
   "every model, and class-1 performance cannot be monitored on validation during tuning. We plan to confirm this "
   "choice with our TA.")
 p("**Other steps.** Date and Time are dropped from the features so the model cannot memorise when a day was "
-  "recorded. No imputation is needed. Tree-based models do not require feature scaling; for Logistic Regression "
-  "and the MLP in the next phase, a standard scaler will be fitted on the training split only.")
+  "recorded. No imputation is needed. Tree-based models do not require feature scaling; for Logistic Regression, a "
+  "standard scaler is fitted on the training split only.")
 
 h1("Coding Environment")
 p("All code is written in Python 3.12 and runs on a standard laptop CPU; Random Forest training takes about 0.5 s, "
@@ -116,18 +118,21 @@ p("All code is written in Python 3.12 and runs on a standard laptop CPU; Random 
 table("Tools and libraries",
       ["Tool", "Use"],
       [["pandas, NumPy", "Loading the CSV, time stamps, split construction, statistics"],
-       ["scikit-learn 1.9 [4]", "Random Forest, metrics (macro-F1, accuracy, confusion matrix)"],
+       ["scikit-learn 1.9 [4]", "Random Forest, Logistic Regression, scaling, metrics"],
        ["Matplotlib [5]", "All figures in this report"],
        ["Git + GitHub", "Version control and sharing within the team"],
        ["XGBoost, PyTorch (planned)", "XGBoost and MLP models in the next phase"]], align="ll", widths=[5, 10.2])
 p("The code is public on GitHub [6]. `src/common.py` holds data loading and the fixed split, `src/eda.py` "
-  "produces the dataset analysis, and `src/train_rf.py` trains and evaluates the baseline. All results can be "
-  "reproduced by installing `requirements.txt` and running `python eda.py` and `python train_rf.py` inside `src/`.")
+  "produces the dataset analysis, `src/train_rf.py` trains and evaluates the baseline, "
+  "`src/verify_and_ablate.py` checks the split, trains Logistic Regression and runs the sensor ablation, and "
+  "`src/leave_one_day_out.py` runs the leave-one-day-out check. Results can be reproduced by installing "
+  "`requirements.txt` and running these scripts inside `src/`.")
 
-h1("Details of the Trained Model: Random Forest")
+h1("Details of the Trained Models")
+h2("Random Forest")
 p("We chose **Random Forest** [3] as the first model because it needs no feature scaling, handles correlated "
-  "features, trains in under a second on this data, and reports feature importances that feed directly into the "
-  "planned sensor-ablation study.")
+  "features, trains in under a second on this data, and reports feature importances that are a first input for the "
+  "sensor-ablation study.")
 p("**How it works.** A Random Forest is an ensemble of decision trees. Each tree is trained on a bootstrap sample "
   "of the training set (sampling with replacement), and at every split it only considers a random subset of the "
   "features. Each tree greedily chooses the feature and threshold that most reduce Gini impurity, "
@@ -152,41 +157,57 @@ table("Random Forest hyperparameters of the baseline and their expected effects"
        ["criterion", "gini", "Entropy usually gives similar results; minor effect expected."]],
       align="llX", widths=[3.7, 2.6, 8.9])
 
+h2("Logistic Regression")
+p("As a simple linear second model we trained **multinomial Logistic Regression** on standardised features. It "
+  "computes one linear score per class and converts the scores to probabilities with softmax. We use scikit-learn "
+  "defaults (L2 regularisation, C = 1) with max_iter = 5000. A smaller C regularises more strongly and should give a "
+  "smoother model; a larger C fits the training days more closely.")
+
 h1("Experimental Setup")
-p("The baseline Random Forest is trained on the training days with all 16 sensor features and evaluated on the "
-  "training, validation and test splits. A second Random Forest with identical settings is trained on a "
-  "stratified random 80/20 split, only as a reference. Because 81% of samples are empty-room readings, "
-  "**macro-F1 is the main metric** (the unweighted mean of per-class F1, so each class counts equally); accuracy "
-  "is reported as a secondary score. We also report per-class F1, a confusion matrix, feature importances and "
-  "training/inference time.")
+p("Both models are trained on the training days with all 16 sensor features and evaluated on the training, "
+  "validation and test splits. The Random Forest results use seed 42; because the score depends on the seed, we also "
+  "repeat it with seeds 0–9. A Random Forest with identical settings is trained on a stratified random 80/20 split, "
+  "only as a reference. Because 81% of samples are empty-room readings, **macro-F1 is the main metric** (the "
+  "unweighted mean of per-class F1, so each class counts equally); accuracy is a secondary score.")
+p("**Sensor ablation.** We train on the training days with one sensor type removed, or with only one sensor type, "
+  "and score on the **validation split only**, so the test day is not used to choose sensors. Random Forest scores "
+  "are averaged over seeds 0–4.")
+p("**Leave-one-day-out check.** Each of the three occupied days is held out in turn and the model is trained on all "
+  "other days. Because this reuses the validation and test days for training, it is a diagnostic only and is not "
+  "used for model selection.")
 p("The goals of this first set of experiments are:")
-ol("Establish a reproducible baseline on the fixed day-based split that every later model is compared against on "
+ol("Establish reproducible baselines on the fixed day-based split that every later model is compared against on "
    "the same test day.",
    "Show how optimistic a random split is compared with the day-based split (reference only, not used for model "
    "selection).",
-   "Identify which sensors the model relies on, as input for the sensor-ablation experiment.")
-p("The protocol for the rest of the project follows our TA's feedback. In this phase the test day was used only "
-  "to report the untuned baseline. From now on, all model and hyperparameter choices will be made on the "
-  "validation split, and the final comparison of all models will be done on the same test day with the same split.")
-p("**Planned experiments for the final report:** Logistic Regression, XGBoost and an MLP on the same split; "
-  "hyperparameter tuning; sensor ablation (subsets of sensor types); noise robustness (Gaussian noise of "
-  "increasing strength); missing-sensor simulation with different imputation strategies; class-imbalance handling "
-  "(class weighting, resampling); and an efficiency comparison (inference time versus macro-F1).")
+   "Identify which sensors the models rely on and start the sensor ablation.",
+   "Check that the split has no day overlap and explain the gap to the preliminary 74% in our proposal.")
+p("The protocol follows our TA's feedback. No hyperparameter, model or sensor subset was selected using the test "
+  "day. The test day has, however, been scored more than once (both models, several seeds, and diagnostic "
+  "checks). From now on, all choices will be made on the validation split, and the final "
+  "comparison of all models will be done on the same test day with the same split.")
+p("**Planned experiments for the final report:** XGBoost and an MLP on the same split; hyperparameter tuning; a "
+  "fuller sensor ablation; noise robustness (Gaussian noise of increasing strength); missing-sensor simulation with "
+  "different imputation strategies; class-imbalance handling (class weighting, resampling); and an efficiency "
+  "comparison (inference time versus macro-F1).")
 
 h1("Results")
-p("The Random Forest baseline reaches a test macro-F1 of **0.906** (accuracy 0.945) on the held-out test day. On "
-  "the validation days it reaches 0.429; computed over the same three classes (0, 2, 3), the test score is 0.884, "
-  "so the drop between days remains large. A random split gives 0.990 (Table 6). Training took 0.46 s and "
-  "inference about 0.01 ms per sample.")
-table("Random Forest baseline results",
-      ["Evaluation", "Macro-F1", "Accuracy"],
-      [["Train (22, 24–26 Dec 2017)", "1.000", "1.000"],
-       ["Validation (10–11 Jan 2018), classes 0/2/3", "0.429", "0.868"],
-       ["Test (23 Dec 2017), classes 0/2/3", "0.884", "–"],
-       ["Test (23 Dec 2017), all classes", "0.906", "0.945"],
-       ["Random 80/20 split (reference)", "0.990", "0.997"]], align="lrr", bold_rows=[3], widths=[9, 2.6, 2.6])
+p("Table 6 compares the two untuned models. Random Forest reaches a test macro-F1 of **0.906** and Logistic "
+  "Regression **0.995**; on validation they reach 0.429 and 0.582. Over the same three classes (0, 2, 3), the Random "
+  "Forest test score is 0.884, so its drop between days is not explained by the missing class. Random Forest training "
+  "took 0.46 s and inference about 0.01 ms per sample.")
+table("Results of the two untuned models (Random Forest: seed 42)",
+      ["Evaluation", "RF F1", "RF Acc.", "LR F1", "LR Acc."],
+      [["Train (22, 24–26 Dec 2017)", "1.000", "1.000", "0.978", "0.995"],
+       ["Validation (10–11 Jan 2018), classes 0/2/3", "0.429", "0.868", "0.582", "0.890"],
+       ["Test (23 Dec 2017), all classes", "0.906", "0.945", "0.995", "0.998"],
+       ["Random 80/20 split (reference)", "0.990", "0.997", "–", "–"]],
+      align="lrrrr", bold_rows=[2], widths=[7.6, 1.9, 2.1, 1.9, 2.1])
+p("The Random Forest score depends on the seed: over ten seeds the test macro-F1 is 0.903 on average (0.819–0.978) "
+  "and the validation macro-F1 is 0.408 (0.345–0.515). Logistic Regression scores higher on both splits, but with "
+  "one occupied day in each this is not enough to conclude that it is the better model in general.")
 
-h2("Test Day")
+h2("Random Forest on the Test Day")
 fig("rf_confusion_matrix.png", "Random Forest confusion matrix on the test day (23 Dec 2017): counts (left) and "
     "row-normalised (right).", 0.95)
 p("The weakest class is 2 occupants: 111 of 398 samples (28%) are predicted as an empty room, and 26 as three "
@@ -205,34 +226,69 @@ h2("Feature Importance")
 p("The model relies mostly on light: S2_Light (0.208) and S1_Light (0.205) together account for 41% of the total "
   "Gini importance, followed by S5_CO2_Slope (0.115), S3_Light (0.094) and S5_CO2 (0.077) (Figure 5). The two "
   "PIR motion sensors have very low Gini importance (0.002 and 0.001). Gini importance is affected by correlated "
-  "features, so this does not show that PIR is useless; the sensor-ablation experiment will test whether it adds "
-  "predictive value.")
+  "features and describes the training data, not what is useful on another day, so we also ran an ablation.")
 fig("rf_feature_importance.png", "Gini feature importance of the Random Forest baseline.", 0.6)
 
-h2("Why Validation Is Much Lower: A Shift Between Days")
-p("On 10 Jan 2018, with three people present, mean S1_Light is 18 lux and S2_Light 26 lux, compared with "
-  "150–240 lux for three people in December. The model labels 184 of 201 three-person samples as empty and "
-  "reaches only 0.063 F1 for class 3. Other sensors still indicate presence: mean CO2 is 554 ppm and the PIR "
-  "sensors are active in 55% and 68% of these samples, compared with 0% for the empty room. Why light was low "
-  "that day is not known from the data.")
-p("The January results suggest that the baseline, which relies most on light, does not generalise well to "
-  "occupied periods with low light levels. The sensor-ablation, noise and missing-sensor experiments will test "
-  "whether reducing reliance on light improves validation performance; CO2 and motion are candidates for this "
-  "analysis.")
+h2("Initial Sensor Ablation")
+table("Sensor ablation: validation macro-F1 (classes 0/2/3). RF is the mean over seeds 0–4 with the range.",
+      ["Sensors", "RF mean", "RF range", "LR"],
+      [["All", "0.396", "0.345–0.455", "0.582"],
+       ["Without temperature", "0.361", "0.349–0.403", "0.548"],
+       ["Without light", "0.408", "0.396–0.429", "0.473"],
+       ["Without sound", "0.401", "0.332–0.481", "0.575"],
+       ["Without CO2", "0.525", "0.450–0.544", "0.620"],
+       ["Without PIR", "0.460", "0.392–0.531", "0.572"],
+       ["Only temperature", "0.307", "0.307–0.307", "0.307"],
+       ["Only light", "0.546", "0.544–0.548", "0.548"],
+       ["Only sound", "0.585", "0.573–0.593", "0.559"],
+       ["Only CO2", "0.473", "0.471–0.475", "0.394"],
+       ["Only PIR", "0.617", "0.617–0.617", "0.553"]],
+      align="lrrr", midrule_before=1, bold_rows=[0], widths=[5, 2.4, 3.4, 2.4])
+p("Table 8 gives the first ablation results. Removing the CO2 features raises the validation score of both models, "
+  "and PIR, sound, light or CO2 alone each beat the full Random Forest. Removing light does not clearly "
+  "change Random Forest (0.408, within the seed range of the full model) and lowers Logistic Regression to 0.473. "
+  "More sensors therefore do not automatically transfer better to a new day. These are results on one occupied "
+  "validation day without class 1, so we treat them as indications and make no sensor selection yet.")
 
-h2("Random Versus Day-Based Split")
-p("With a random split the same model scores 0.990 macro-F1. Near-duplicate readings 30 s apart fall on both "
-  "sides of a random split; training size and day composition also differ, so the gap cannot be attributed to "
-  "leakage alone. The day-based split keeps each day's readings in one partition and evaluates the model on a "
-  "day excluded from training. The 74% day-based macro-F1 in our proposal came from a different preliminary "
-  "split and is not directly comparable to these results.")
-p("These results come from a single test day; they show how the baseline behaves on that day, not its general "
-  "robustness.")
+h2("Why Validation Is Much Lower: A Shift Between Days")
+p("There are two main error groups on 10 January (Random Forest, seed 42). First, 184 of 201 three-person "
+  "samples are predicted as an empty room. All 184 have S1_Light of at most 10 lux, while three-person training "
+  "samples have a mean of 153 lux. Nearly all were recorded between 15:00 and 16:59, when the room was dark although "
+  "people were present; in 77% of them at least one PIR sensor was active, compared with 0.1% of the empty "
+  "validation samples. Mean CO2 in the first of these hours was 386 ppm, not above the overall empty-room mean "
+  "(404 ppm), and rose to 614 ppm in the next hour. Logistic Regression also predicts 184 three-person samples as "
+  "empty.")
+p("Second, 77 of 93 two-person samples are predicted as three people. These were recorded between 17:00 and 17:59 "
+  "under normal light (about 145 lux on S1), so low light cannot explain them. Low light is consistent with the "
+  "first group, but the ablation shows that simply removing light does not fix Random Forest. The validation "
+  "drop is therefore not caused by light alone. Why the room was dark is not known from the data.")
+
+h2("Split Verification and the Preliminary 74%")
+p("**No shared days.** Train, validation and test come from different calendar days, with no day in common. Train "
+  "and test are adjacent in time at midnight (smallest gap 1 min 1 s), so we repeated the Random Forest without "
+  "24 December (test macro-F1 0.902) and without the hour around the test day (0.912). Both are close to 0.906, so "
+  "we see no sign that the boundary inflates the score.")
+p("**The 0.99.** For Random Forest, 0.990 is the random 80/20 split reference; its day-based test result is 0.906. "
+  "Near-duplicate readings 30 s apart fall on both sides of a random split; training size and day composition also "
+  "differ, so the gap cannot be attributed to leakage alone. Logistic Regression does reach 0.995 on the day-based "
+  "test split, but only 0.582 on validation.")
+p("**The 74%.** The preliminary score in our proposal was the mean of a leave-one-day-out evaluation over the three "
+  "occupied days. Repeating that setup gives 0.738 (Table 9). Our fixed test score is measured on one day "
+  "only, 23 December, whereas the 74% also includes 10 January, the hardest day. The training days also differ, so "
+  "the numbers are not directly comparable.")
+table("Leave-one-day-out macro-F1 over the classes present on the held-out day (diagnostic only)",
+      ["Held-out day", "RF, 300 trees, seed 0", "RF, 100 trees, seed 42", "LR"],
+      [["22 Dec 2017", "0.836", "0.855", "0.877"],
+       ["23 Dec 2017", "0.856", "0.846", "0.957"],
+       ["10 Jan 2018", "0.522", "0.495", "0.522"],
+       ["Mean", "0.738", "0.732", "0.785"]],
+      align="lrrr", bold_rows=[3], midrule_before=3, widths=[3.4, 4.6, 4.8, 2])
+p("The fixed test score comes from a single, comparatively easy day and should not be read as general robustness. "
+  "We therefore report validation, test and leave-one-day-out results together.")
 
 h1("Division of Work Among Teammates")
 p("We divided the workload as follows:")
-ul("**Batıkan Bora Özüer**: Repository setup, data pipeline, day-based split, Random Forest baseline and "
-   "progress report preparation.",
+ul("**Batıkan Bora Özüer**: [to be filled]",
    "**Turan Emre Adıgüzel**: [to be filled]",
    "**Ali Osman Karahasanoğlu**: [to be filled]",
    "**Merve Topuz**: [to be filled]",
@@ -494,7 +550,7 @@ def build_pdf():
             after_heading = False
         if pending and len(s) > start:
             first = s.pop(start)
-            s.insert(start, KeepTogether(pending + [first]))
+            s.insert(start, KeepTogether(pending + (first._content if isinstance(first, KeepTogether) else [first])))
             pending = []
 
     s.append(PageBreak())

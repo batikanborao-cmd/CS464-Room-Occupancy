@@ -1,0 +1,68 @@
+{
+  "RF preliminary (300 trees, seed 0)": {
+    "2017/12/22": {
+      "macro_f1_present": 0.8358,
+      "macro_f1_default": 0.8358,
+      "accuracy": 0.8714
+    },
+    "2017/12/23": {
+      "macro_f1_present": 0.8564,
+      "macro_f1_default": 0.8564,
+      "accuracy": 0.9406
+    },
+    "2018/01/10": {
+      "macro_f1_present": 0.5221,
+      "macro_f1_default": 0.5221,
+      "accuracy": 0.7583
+    },
+    "mean": {
+      "macro_f1_present": 0.7381,
+      "macro_f1_default": 0.7381,
+      "accuracy": 0.8568
+    }
+  },
+  "RF baseline (100 trees, seed 42)": {
+    "2017/12/22": {
+      "macro_f1_present": 0.8547,
+      "macro_f1_default": 0.8547,
+      "accuracy": 0.8817
+    },
+    "2017/12/23": {
+      "macro_f1_present": 0.8463,
+      "macro_f1_default": 0.8463,
+      "accuracy": 0.9352
+    },
+    "2018/01/10": {
+      "macro_f1_present": 0.4948,
+      "macro_f1_default": 0.4948,
+      "accuracy": 0.7513
+    },
+    "mean": {
+      "macro_f1_present": 0.7319,
+      "macro_f1_default": 0.7319,
+      "accuracy": 0.8561
+    }
+  },
+  "LR": {
+    "2017/12/22": {
+      "macro_f1_present": 0.8771,
+      "macro_f1_default": 0.8771,
+      "accuracy": 0.8953
+    },
+    "2017/12/23": {
+      "macro_f1_present": 0.9567,
+      "macro_f1_default": 0.9567,
+      "accuracy": 0.978
+    },
+    "2018/01/10": {
+      "macro_f1_present": 0.5221,
+      "macro_f1_default": 0.5221,
+      "accuracy": 0.7583
+    },
+    "mean": {
+      "macro_f1_present": 0.7853,
+      "macro_f1_default": 0.7853,
+      "accuracy": 0.8772
+    }
+  }
+}

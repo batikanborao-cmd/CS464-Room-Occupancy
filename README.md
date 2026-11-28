@@ -11,6 +11,8 @@ data/Occupancy_Estimation.csv   raw dataset (10,129 rows, 16 sensor features + D
 src/common.py                   data loading + the FIXED day-based split (used by every model/experiment)
 src/eda.py                      dataset analysis -> results/eda_summary.txt, figures/*.png
 src/train_rf.py                 Random Forest baseline -> results/rf_*.json/txt, figures/rf_*.png
+src/verify_and_ablate.py        split check, Logistic Regression, sensor ablation (validation only)
+src/leave_one_day_out.py        leave-one-occupied-day-out diagnostic
 figures/                        generated plots
 results/                        generated metrics
 report/                         progress report: PDF, Word (.docx), LaTeX source (main.tex, Overleaf-ready), build_report.py
@@ -23,6 +25,8 @@ pip install -r requirements.txt
 cd src
 python eda.py
 python train_rf.py
+python verify_and_ablate.py
+python leave_one_day_out.py
 ```
 
 ## Evaluation protocol (follows TA feedback)
@@ -55,12 +59,12 @@ Per-class test F1: 0 → 0.971, 1 → 0.972, 2 → 0.780, 3 → 0.901. Most erro
 
 Observations:
 - The random split hides the difficulty of the task: consecutive readings are near-duplicates.
-- Light sensors (S1, S2, S3) and CO₂ slope dominate the feature importance; PIR sensors are almost unused.
-- Validation day 2018-01-10 shows a strong **distribution shift**: with 3 occupants, mean S1/S2 light is ~18–26 lux
-  vs. ~150–240 lux in December, so the model (which relies on light) predicts most class-3 samples as empty.
-  This directly motivates the planned sensor ablation, noise and missing-sensor experiments.
+- Logistic Regression (scaled): validation 0.582, test 0.995. Random Forest over 10 seeds: validation 0.408 (0.345–0.515), test 0.903 (0.819–0.978).
+- Leave-one-day-out mean macro-F1: RF 0.738 (the ~74% in the proposal), LR 0.785; 10 Jan 2018 is the hardest day. Diagnostic only.
+- Validation errors are not caused by light alone: 184 of 201 class-3 samples (dark room) are predicted empty,
+  but 77 of 93 class-2 samples are predicted as 3 under normal light, and removing light does not help RF.
 
 ## Next steps (final report)
 
-Logistic Regression, XGBoost and MLP on the same split; hyperparameter tuning on validation; sensor ablation,
+XGBoost and MLP on the same split; hyperparameter tuning on validation; fuller sensor ablation,
 noise robustness, missing-sensor simulation, class-imbalance handling, efficiency analysis.
