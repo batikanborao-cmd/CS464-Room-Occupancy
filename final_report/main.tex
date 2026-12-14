@@ -1,0 +1,363 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage[margin=1in]{geometry}
+\usepackage{url}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\graphicspath{{figures/}}
+
+\title{CS 464 \\ Final Report: Robust Room Occupancy Estimation \\ Group 20}
+\author{Turan Emre Adıgüzel 22203033 \\ Ali Osman Karahasanoğlu 22201636 \\ Batıkan Bora Özüer 22202849 \\ Merve Topuz 22302937 \\ Öykü Kurt 22202131}
+\date{December 25, 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\begin{center}\includegraphics[width=0.6\textwidth]{bilkent_logo.png}\end{center}
+\newpage
+\setcounter{page}{1}
+\tableofcontents
+\newpage
+
+\section{Introduction}
+The goal of this project is to estimate how many people are in a room (0, 1, 2 or 3) from simple environmental sensors: temperature, light, sound, CO\textsubscript{2} and passive-infrared (PIR) motion sensors. Knowing the occupancy of a room is useful for controlling heating, ventilation and lighting, and doing it without cameras protects the privacy of the people inside.
+
+A model that works only on the days it was trained on is of little use in a real building. Our main question is therefore not only how accurate the models are, but how well they \textbf{transfer to a new day}, and how they behave when the input is imperfect. We compare four models, Logistic Regression, Random Forest, XGBoost and a Multi-Layer Perceptron (MLP), on one fixed day-based split, and we study:
+
+\begin{itemize}
+  \item how much tuning on a separate validation day helps on the test day,
+  \item which sensor types are useful when the model is applied to a different day (sensor ablation),
+  \item how performance changes with Gaussian noise on the readings and with a missing sensor group, and how much different imputation strategies help,
+  \item whether class weighting or oversampling helps with the strong class imbalance, and
+  \item how fast and how large each model is.
+\end{itemize}
+
+In short, Logistic Regression is the best model in our study: it has the highest validation macro-F1 (0.627), the highest test macro-F1 (0.997) and the highest leave-one-day-out mean (0.806). All models, however, struggle on 10 January 2018, the only occupied day in the validation split, where the room was dark while three people were present.
+
+\section{Dataset}
+\subsection{Dataset Analysis}
+We use the UCI Room Occupancy Estimation dataset [1, 2]. It contains 10,129 tabular samples recorded about every 30 seconds (median interval 31 s) in one room between 22 December 2017 and 11 January 2018. The data has no images and no missing values. Each sample has a date, a time, 16 numeric sensor features (Table 1) and the label \texttt{Room\_Occupancy\_Count}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lll}
+\toprule
+\textbf{Sensor type} & \textbf{Features} & \textbf{Unit / range} \\
+\midrule
+Temperature & S1--S4\_Temp & 24.4--29.0 \textdegree{}C \\
+Light & S1--S4\_Light & 0--280 lux \\
+Sound & S1--S4\_Sound & 0.04--3.88 V (microphone amplitude) \\
+CO\textsubscript{2} & S5\_CO\textsubscript{2}, S5\_CO\textsubscript{2}\_Slope & 345--1270 ppm; slope over a sliding window \\
+Motion (PIR) & S6\_PIR, S7\_PIR & binary 0/1 \\
+\bottomrule
+\end{tabular}
+\caption{Sensor features in the dataset}
+\end{table}
+
+There are four classes (0, 1, 2 and 3 occupants) and the data is highly imbalanced: 81.2\% of the samples are from an empty room (Table 2).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{crr}
+\toprule
+\textbf{Occupants} & \textbf{Samples} & \textbf{Share} \\
+\midrule
+0 & 8,228 & 81.2\% \\
+1 & 459 & 4.5\% \\
+2 & 748 & 7.4\% \\
+3 & 694 & 6.9\% \\
+\bottomrule
+\end{tabular}
+\caption{Class distribution of the whole dataset}
+\end{table}
+
+Two properties of the data shape the whole project:
+
+\begin{itemize}
+  \item \textbf{People are present on only three days.} Only 22 Dec 2017, 23 Dec 2017 and 10 Jan 2018 contain occupied samples; the other four days contain only an empty room. Class 1 appears only on 22 and 23 December.
+  \item \textbf{Light, sound and CO\textsubscript{2} change most with occupancy.} Mean S1\_Light is 2.7 lux for an empty room and 113--136 lux when people are present, and mean CO\textsubscript{2} rises from 404 ppm (empty) to 851 ppm (three people). Mean temperatures of the classes differ by at most about 1.4 \textdegree{}C. The four light sensors are strongly correlated with each other, and so are the four temperature sensors.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\textwidth]{timeseries_2017-12-22.png}
+\caption{Light, sound, CO\textsubscript{2} and temperature on 22 Dec 2017 with the true occupant count (bottom). Light and sound react to occupancy almost immediately, CO\textsubscript{2} and temperature with a delay.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{feature_by_class.png}
+\caption{Distribution of six features per class (box = interquartile range, outliers hidden). The empty room is clearly separated, while classes 2 and 3 overlap.}
+\end{figure}
+
+\subsection{Dataset Preprocessing}
+\textbf{Day-based split.} Readings taken 30 s apart are very similar, so a random split would put almost the same sample in both training and test data and give optimistic scores. Following our TA's feedback, we split the data \textbf{by calendar day}: validation days are separate from the test day, and \textbf{the same split is used for every model and experiment}. Because only three days are occupied, each split gets exactly one occupied day, plus empty days (Table 3, Figure 3). The code checks that no day appears in more than one split.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Split} & \textbf{Days} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{Total} \\
+\midrule
+Train & 22, 24, 25, 26 Dec 2017 & 4,480 & 205 & 257 & 363 & 5,305 (52\%) \\
+Validation & 10, 11 Jan 2018 & 1,751 & 0 & 93 & 201 & 2,045 (20\%) \\
+Test & 23 Dec 2017 & 1,997 & 254 & 398 & 130 & 2,779 (27\%) \\
+\bottomrule
+\end{tabular}
+\caption{Fixed day-based split and samples per class}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{split_distribution.png}
+\caption{Class distribution per split.}
+\end{figure}
+
+Class 1 exists on only two days, so it cannot appear in all three splits; the validation days have no class-1 samples. Validation macro-F1 is therefore always computed over the fixed label set \{0, 2, 3\} (\texttt{zero\_division = 0}), and test macro-F1 over all four classes.
+
+\textbf{Other steps.} Date and Time are not used as features, so the models cannot use the time of day or the date directly. No imputation is needed for the clean data. Logistic Regression and the MLP use a standard scaler that is fitted on the training split only (inside a scikit-learn pipeline); the tree-based models use the raw values.
+
+\textbf{A key insight.} On 10 January, the only occupied validation day, the room was dark between 15:00 and 16:59 although three people were present: all three-person samples that the Random Forest baseline misclassified as empty have S1\_Light of at most 10 lux, while three-person training samples have a mean of 153 lux. This shift between days explains most validation errors in Section 6.
+
+\section{Coding Environment}
+All code is written in Python 3.12 and runs on a laptop CPU; no GPU is needed because every model trains in under a second. The tools are listed in Table 4. The code is organised into separate scripts for data loading and splitting, dataset analysis, the progress-report baselines, the final experiments and the figures, so every number in this report can be reproduced by running them in order.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Tool} & \textbf{Use} \\
+\midrule
+pandas, NumPy & Loading the CSV, time stamps, split construction, statistics \\
+scikit-learn 1.9 [4] & Logistic Regression, Random Forest, MLP, scaling, imputation, metrics \\
+XGBoost 3.4 [6] & Gradient-boosted trees \\
+Matplotlib [5] & All figures \\
+Git & Version control within the team \\
+\bottomrule
+\end{tabular}
+\caption{Tools and libraries}
+\end{table}
+
+\section{Details of the Trained Models}
+We chose four models that differ in how they draw decision boundaries: one linear model, two tree ensembles and one neural network. Table 5 lists the hyperparameters we tuned and the values selected on the validation split.
+
+\subsection{Logistic Regression}
+Multinomial Logistic Regression computes one linear score per class from the standardised features and turns the scores into probabilities with the softmax function. It is trained by minimising the cross-entropy loss with an L2 penalty. The inverse regularisation strength C controls the trade-off: a small C keeps the weights small and the model simple, a large C lets it fit the training days more closely. Because the classes in our data are separated mostly by the level of a few sensors (light, CO\textsubscript{2}, sound), a linear model is a natural baseline.
+
+\subsection{Random Forest}
+A Random Forest [3] is an ensemble of decision trees. Each tree is trained on a bootstrap sample of the training data, and at each split it looks at only a random subset of the features ($\sqrt{16}$ = 4) and picks the threshold that reduces Gini impurity, 1 $-$ $\sum$ $p_k^2$, the most. The class probabilities of all trees are averaged. Because the trees see different data, their errors are less correlated and the average is more stable than a single deep tree. Deeper trees and smaller leaves fit the training days more closely; class weights make errors on the rare classes more costly.
+
+\subsection{XGBoost}
+XGBoost [6] also builds an ensemble of trees, but sequentially: each new tree is fitted to the errors (gradients of the loss) of the trees before it, and its contribution is scaled by the learning rate. We use shallow to medium trees, row and column subsampling of 0.8, and optional class-balanced sample weights. A smaller learning rate with more trees usually generalises better; deeper trees can model feature interactions but also overfit faster.
+
+\subsection{Multi-Layer Perceptron}
+The MLP is a feed-forward neural network with ReLU hidden units and a softmax output, trained with the Adam optimiser on the cross-entropy loss. We use scikit-learn's \texttt{MLPClassifier} with standardised inputs, early stopping on 10\% of the training data and up to 300 epochs. The number and size of the hidden layers control the capacity of the network, and the L2 penalty alpha limits the size of the weights.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{lXl}
+\toprule
+\textbf{Model} & \textbf{Grid (all combinations)} & \textbf{Selected} \\
+\midrule
+LR & C = \{0.01, 0.1, 1, 10, 100\}; class weight = \{none, balanced\} & C = 10, no class weight \\
+RF & trees = \{100, 300\}; max depth = \{none, 4, 8\}; min leaf = \{1, 10, 50\}; class weight = \{none, balanced\} & 100 trees, no depth limit, min leaf 1, balanced \\
+XGBoost & trees = \{100, 300\}; max depth = \{2, 4, 6\}; learning rate = \{0.05, 0.3\}; class weight = \{none, balanced\} & 100 trees, depth 6, learning rate 0.05, balanced \\
+MLP & hidden layers = \{(16), (64), (64, 32)\}; alpha = \{0.0001, 0.01, 1\} & one hidden layer of 16, alpha = 0.01 \\
+\bottomrule
+\end{tabularx}
+\caption{Tuning grids and the configuration selected on validation macro-F1}
+\end{table}
+
+\section{Experimental Setup}
+All experiments use the fixed split of Table 3 and all 16 sensor features unless stated otherwise. Because 81\% of the samples come from an empty room, \textbf{macro-F1} (the unweighted mean of the per-class F1 scores) is the main metric; accuracy is reported as a secondary score. For Random Forest, XGBoost and the MLP the results depend on the random seed, so we average over seeds and report the spread.
+
+The experiments and their goals are:
+
+\begin{enumerate}
+  \item \textbf{Hyperparameter tuning.} For each model we train every configuration of the grid in Table 5 on the training days and score it on the validation days (mean of seeds 0--2). The configuration with the highest validation macro-F1 is selected. The test day plays no role in this choice.
+  \item \textbf{Final comparison.} The selected configuration of each model is trained with seeds 0--4 and evaluated on the test day. For reference, we also report the scikit-learn/XGBoost default configurations.
+  \item \textbf{Class imbalance.} For each selected model we compare no re-weighting, class-balanced weights and random oversampling of the minority classes in the training data.
+  \item \textbf{Sensor ablation.} We retrain each selected model with one sensor type removed and with only one sensor type, and score it on validation only.
+  \item \textbf{Noise robustness.} We add Gaussian noise to every continuous feature of the validation and test data, with a standard deviation of 0, 0.1, 0.25, 0.5 or 1 times the training standard deviation of that feature (three noise draws per level). The binary PIR features are left unchanged.
+  \item \textbf{Missing sensors.} We remove one sensor group from the validation and test data and fill it with (a) the training mean, (b) a k-nearest-neighbour imputer (k = 5) fitted on the training data that estimates the missing group from the other sensors, or (c) we retrain the model without that group.
+  \item \textbf{Efficiency.} We measure training time, inference time per sample and the size of the stored model.
+  \item \textbf{Leave-one-day-out check.} Each occupied day is held out in turn and the selected model is trained on all other days. Every run uses the validation or test day for training, so this is a diagnostic only.
+\end{enumerate}
+
+The test day was also used in the progress report, and the robustness experiments (5--6) report test scores for the already selected models. No model, hyperparameter or sensor subset was chosen using the test day.
+
+\section{Results \& Discussion}
+\subsection{Hyperparameter Tuning and Final Comparison}
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{Val macro-F1} & \textbf{Test macro-F1} & \textbf{Test acc.} & \textbf{Train macro-F1} \\
+\midrule
+\textbf{Logistic Regression (tuned)} & \textbf{0.627} & \textbf{0.997} & \textbf{0.999} & \textbf{0.980} \\
+Logistic Regression (default) & 0.582 & 0.995 & 0.998 & 0.978 \\
+Random Forest (tuned) & 0.449 $\pm$ 0.037 & 0.869 $\pm$ 0.009 & 0.945 & 1.000 \\
+Random Forest (default) & 0.397 $\pm$ 0.045 & 0.927 $\pm$ 0.040 & 0.965 & 1.000 \\
+XGBoost (tuned) & 0.485 $\pm$ 0.039 & 0.795 $\pm$ 0.007 & 0.927 & 1.000 \\
+XGBoost (default) & 0.428 $\pm$ 0.015 & 0.836 $\pm$ 0.018 & 0.925 & 1.000 \\
+MLP (tuned) & 0.492 $\pm$ 0.071 & 0.900 $\pm$ 0.045 & 0.961 & 0.967 \\
+MLP (default) & 0.417 $\pm$ 0.030 & 0.955 $\pm$ 0.031 & 0.982 & 0.975 \\
+\bottomrule
+\end{tabular}
+\caption{Validation and test results (mean $\pm$ std over seeds 0--4; LR is deterministic). Validation macro-F1 is over classes 0/2/3, test macro-F1 over all four classes.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\textwidth]{final_val_test.png}
+\caption{Validation and test macro-F1 of the tuned models (error bars: std over seeds).}
+\end{figure}
+
+Logistic Regression is the clear winner on validation (0.627) and is therefore our selected model. It also reaches 0.997 macro-F1 on the test day, with only four errors out of 2,779 samples (Figure 5). Tuning raised the validation score of every model (by 0.045--0.075), but for the three non-linear models it \textbf{lowered} the test score: for example, Random Forest went from 0.927 to 0.869 and XGBoost from 0.836 to 0.795. Both selected tree models use class-balanced weights, which help on the validation day but make them confuse two and three people on the test day (138 and 142 two-person samples predicted as three). With only one occupied validation day, the selection adapts to that particular day; this is the main limitation of the study.
+
+The tree models and the MLP fit the training data almost perfectly (train macro-F1 0.97--1.00) and still lose a lot on the validation day. Logistic Regression is less flexible, and this seems to help it transfer to new days.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\textwidth]{final_confusion_test.png}
+\caption{Confusion matrices of the tuned models on the test day (23 Dec 2017, seed 0).}
+\end{figure}
+
+\subsection{Why the Validation Day Is Hard}
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\textwidth]{final_confusion_val.png}
+\caption{Confusion matrices of the tuned models on the validation days (rows: true classes 0, 2, 3; seed 0).}
+\end{figure}
+
+Figure 6 shows the same two error groups for all models. First, almost all three-person samples recorded between 15:00 and 16:59 on 10 January are predicted as an empty room (181--184 of 201 for LR, RF and XGBoost). In this period the light sensors read at most 10 lux; in 77\% of these samples at least one PIR sensor was active, and mean CO\textsubscript{2} was 386 ppm in the first hour, no higher than in an empty room. The MLP is the only model that recognises a part of them as occupied (43 predicted as empty). Second, two-person samples recorded after 17:00 under normal light are often predicted as three people. Logistic Regression gets most of these right (84 of 93), which is the main reason for its higher validation score. Why the room was dark is not known from the data.
+
+\subsection{Class Imbalance}
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Model} & \textbf{No re-weighting} & \textbf{Class weights} & \textbf{Oversampling} \\
+\midrule
+Logistic Regression & 0.627 / 0.997 & 0.623 / 0.987 & 0.520 / 0.954 \\
+Random Forest & 0.394 / 0.942 & 0.449 / 0.864 & 0.420 / 0.897 \\
+XGBoost & 0.402 / 0.881 & 0.502 / 0.794 & 0.500 / 0.768 \\
+MLP & 0.521 / 0.920 & -- & 0.438 / 0.968 \\
+\bottomrule
+\end{tabular}
+\caption{Class-imbalance handling for the selected configurations: validation / test macro-F1 (mean of seeds 0--2). MLPClassifier does not support class weights.}
+\end{table}
+
+Re-weighting the classes helps the tree models on validation (Random Forest 0.394 $\rightarrow$ 0.449, XGBoost 0.402 $\rightarrow$ 0.502), which is why the tuning selected it, but it lowers their test scores. Oversampling is worse than no re-weighting for Logistic Regression and the MLP on validation. In our data, imbalance handling mainly moves errors between classes 2 and 3 and cannot fix the dark-room problem, which is a shift in the input rather than a lack of minority samples.
+
+\subsection{Sensor Ablation}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{final_ablation.png}
+\caption{Sensor ablation with the selected configurations: validation macro-F1 (mean of seeds 0--2).}
+\end{figure}
+
+Figure 7 shows which sensors are useful on the validation day. For Logistic Regression, light and temperature are the most important groups: removing light lowers validation macro-F1 from 0.627 to 0.470 and removing temperature to 0.548, while removing sound, CO\textsubscript{2} or PIR changes little. For the tree models, removing CO\textsubscript{2} helps (Random Forest 0.449 $\rightarrow$ 0.541, XGBoost 0.502 $\rightarrow$ 0.545), and models with only sound or only PIR score higher than the full models. With temperature alone, LR, Random Forest and XGBoost predict an empty room for every sample (0.307). The MLP behaves differently: removing light helps it (0.563) and removing CO\textsubscript{2} hurts it (0.367). There is no sensor subset that helps every model, so we keep all sensors. These results come from a single occupied validation day and should be read as indications.
+
+\subsection{Noise Robustness}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{final_noise.png}
+\caption{Macro-F1 under Gaussian noise added to the continuous features of the validation and test data (mean of seeds 0--2 and three noise draws).}
+\end{figure}
+
+On the test day all models lose performance as the noise grows (Figure 8). Logistic Regression is the most robust for small noise (0.994 at 0.1 and 0.941 at 0.25 training standard deviations) but drops fastest at high noise (0.583 at 1.0), where the MLP keeps the highest score (0.692). On the validation day, noise slightly \textbf{improves} the tree models and the MLP (Random Forest 0.449 $\rightarrow$ 0.534 at 1.0), probably because noise hides the very low light values that make them predict an empty room. This again shows that the validation errors come from a shift in the input rather than from random variation.
+
+\subsection{Missing Sensors and Imputation}
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\textwidth]{final_missing.png}
+\caption{Test macro-F1 when one sensor group is missing (mean of seeds 0--2). Dashed line: no sensor missing.}
+\end{figure}
+
+Losing the light sensors is by far the most harmful case (Figure 9). With mean imputation every light reading becomes the training mean, which looks like a weakly lit room, and test macro-F1 falls to 0.22--0.26 for LR, RF and XGBoost. The kNN imputer, which estimates the light values from the other sensors, recovers 0.69--0.72, and is also better than retraining without light (0.64--0.68). Missing CO\textsubscript{2} also hurts Logistic Regression with mean imputation (0.808), but kNN imputation brings it back to 0.986. Missing temperature, sound or PIR changes little. kNN imputation is the best or close to the best strategy in most cases on the test day, while mean imputation is risky for sensors with a large range such as light.
+
+\subsection{Efficiency}
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Model} & \textbf{Training time (s)} & \textbf{Inference (\textmu{}s/sample)} & \textbf{Model size (KB)} & \textbf{Val macro-F1} \\
+\midrule
+Logistic Regression & 0.10 & 0.5 & 2.2 & 0.627 \\
+Random Forest & 0.19 & 10.2 & 799.8 & 0.449 \\
+XGBoost & 0.22 & 2.1 & 501.4 & 0.485 \\
+MLP & 0.53 & 0.9 & 17.5 & 0.492 \\
+\bottomrule
+\end{tabular}
+\caption{Efficiency of the selected models (training on 5,305 samples; inference averaged over the test day)}
+\end{table}
+
+All models are fast enough for real-time use, since the sensors produce one reading every 30 s. Logistic Regression is also the fastest (about 0.5 \textmu{}s per sample) and the smallest model (2 KB), while the Random Forest is about 20 times slower and more than 300 times larger. For an embedded building controller, Logistic Regression would be the most practical choice.
+
+\subsection{Leave-One-Day-Out Check}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\textwidth]{final_lodo.png}
+\caption{Leave-one-day-out macro-F1 of the selected configurations (diagnostic only).}
+\end{figure}
+
+The leave-one-day-out check confirms the ranking (Figure 10): Logistic Regression has the highest mean (0.806), followed by the MLP (0.741), Random Forest (0.736) and XGBoost (0.692). For every model, 10 January is the hardest held-out day (0.52--0.59), while 22 and 23 December reach 0.77--0.94. The 74\% reported in our proposal was this kind of three-day average for a Random Forest; the fixed test day (23 December) is one of the easier days, which explains why test scores are much higher than validation scores.
+
+\section{Conclusions}
+\textbf{Can we estimate room occupancy from environmental sensors on a new day?} On a day that resembles the training days, yes: the selected Logistic Regression reaches 0.997 macro-F1 on 23 December. On a day with a different light pattern, performance drops sharply for all four models (validation macro-F1 0.45--0.63), mainly because three people in a dark room look like an empty room to models that rely on light.
+
+\textbf{What we learned about the methods:}
+
+\begin{itemize}
+  \item The simplest model generalised best. Logistic Regression was the best model on validation, test and the leave-one-day-out check, and it is also the fastest and smallest. The flexible models fit the training days perfectly but transferred worse.
+  \item With only one occupied validation day, tuning can adapt to that day: it improved every model on validation but lowered the test score of the three non-linear models. Evaluating on more than one day is necessary to trust a result.
+  \item A random split hides this problem completely (0.990 macro-F1 for Random Forest in our progress report).
+  \item Light is the most important and the most fragile sensor. When it is missing, imputing it from the other sensors with kNN is much better than mean imputation.
+  \item Class weighting and oversampling do not solve errors caused by a shift in the input.
+\end{itemize}
+
+\textbf{Future directions.} More occupied days, ideally with different lighting, would allow a more reliable validation scheme, such as leave-one-day-out tuning. Features that do not depend on the absolute light level, such as changes in light, sound and CO\textsubscript{2} over time, and sequence models that use several consecutive readings, are promising ways to make the models less sensitive to lighting conditions.
+
+\section{Workload Distribution}
+[to be filled by the group]
+
+\section{Appendix: Top Configurations in Hyperparameter Tuning}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{lXrr}
+\toprule
+\textbf{Model} & \textbf{Configuration} & \textbf{Val macro-F1} & \textbf{Std} \\
+\midrule
+Logistic Regression & C=10, class weight=none & 0.627 & 0.000 \\
+Logistic Regression & C=10, class weight=balanced & 0.623 & 0.000 \\
+Logistic Regression & C=1, class weight=balanced & 0.607 & 0.000 \\
+Random Forest & trees=100, max depth=none, min leaf=1, class weight=balanced & 0.449 & 0.024 \\
+Random Forest & trees=100, max depth=8, min leaf=1, class weight=none & 0.446 & 0.071 \\
+Random Forest & trees=100, max depth=4, min leaf=1, class weight=balanced & 0.430 & 0.022 \\
+XGBoost & trees=100, max depth=6, learning rate=0.05, class weight=balanced & 0.502 & 0.042 \\
+XGBoost & trees=100, max depth=2, learning rate=0.05, class weight=balanced & 0.470 & 0.019 \\
+XGBoost & trees=100, max depth=6, learning rate=0.3, class weight=balanced & 0.470 & 0.032 \\
+MLP & hidden=(16,), alpha=0.01, class weight=none & 0.521 & 0.045 \\
+MLP & hidden=(16,), alpha=0.0001, class weight=none & 0.520 & 0.044 \\
+MLP & hidden=(16,), alpha=1.0, class weight=none & 0.493 & 0.047 \\
+\bottomrule
+\end{tabularx}
+\caption{The three best configurations of each model on validation macro-F1 (mean and std over seeds 0--2)}
+\end{table}
+
+\begin{thebibliography}{9}
+\bibitem{r1} A. P. Singh, V. Jain, S. Chaudhari, F. A. Kraemer, S. Werner and V. Garg, ''Machine Learning-Based Occupancy Estimation Using Multivariate Sensor Nodes,'' in \textit{2018 IEEE Globecom Workshops (GC Wkshps)}, Abu Dhabi, 2018.
+\bibitem{r2} A. P. Singh and S. Chaudhari, \textit{Room Occupancy Estimation} [Dataset], UCI Machine Learning Repository, 2018. DOI: 10.24432/C5P605. Available: \url{https://archive.ics.uci.edu/dataset/864/room+occupancy+estimation}.
+\bibitem{r3} L. Breiman, ''Random Forests,'' \textit{Machine Learning}, vol. 45, no. 1, pp. 5--32, 2001.
+\bibitem{r4} F. Pedregosa et al., ''Scikit-learn: Machine Learning in Python,'' \textit{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{r5} J. D. Hunter, ''Matplotlib: A 2D Graphics Environment,'' \textit{Computing in Science \& Engineering}, vol. 9, no. 3, pp. 90--95, 2007.
+\bibitem{r6} T. Chen and C. Guestrin, ''XGBoost: A Scalable Tree Boosting System,'' in \textit{Proc. 22nd ACM SIGKDD Int. Conf. on Knowledge Discovery and Data Mining}, 2016, pp. 785--794.
+\end{thebibliography}
+\end{document}

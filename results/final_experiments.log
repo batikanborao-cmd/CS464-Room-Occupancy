@@ -1,0 +1,70 @@
+== 1. tuning on validation ==
+LR 10 configs, best {'params': 'C=10, cw=None', 'val_macro_f1': 0.627, 'val_std': 0.0} 2s
+RF 36 configs, best {'params': 'n=100, depth=None, leaf=1, cw=balanced', 'val_macro_f1': 0.4491, 'val_std': 0.0238} 40s
+XGB 24 configs, best {'params': 'n=100, depth=6, lr=0.05, cw=balanced', 'val_macro_f1': 0.5021, 'val_std': 0.0419} 19s
+MLP 9 configs, best {'params': 'h=(16,), alpha=0.01, cw=None', 'val_macro_f1': 0.5208, 'val_std': 0.0446} 11s
+
+== 2. final comparison ==
+LR tuned {'val': 0.627, 'test': 0.9971, 'test_acc': 0.9986, 'val_acc': 0.8998, 'train': 0.98, 'test_per_class_f1': 0.997}
+LR default {'val': 0.5816, 'test': 0.9948, 'test_acc': 0.9982, 'val_acc': 0.89, 'train': 0.9775, 'test_per_class_f1': 0.9948}
+RF tuned {'val': 0.4489, 'test': 0.8694, 'test_acc': 0.945, 'val_acc': 0.8701, 'train': 1.0, 'test_per_class_f1': 0.8555}
+RF default {'val': 0.3965, 'test': 0.9268, 'test_acc': 0.9654, 'val_acc': 0.865, 'train': 1.0, 'test_per_class_f1': 0.9619}
+XGB tuned {'val': 0.485, 'test': 0.7952, 'test_acc': 0.9269, 'val_acc': 0.8748, 'train': 1.0, 'test_per_class_f1': 0.7873}
+XGB default {'val': 0.4285, 'test': 0.8356, 'test_acc': 0.9251, 'val_acc': 0.8671, 'train': 1.0, 'test_per_class_f1': 0.8414}
+MLP tuned {'val': 0.4921, 'test': 0.9002, 'test_acc': 0.9614, 'val_acc': 0.8953, 'train': 0.967, 'test_per_class_f1': 0.9864}
+MLP default {'val': 0.4167, 'test': 0.9548, 'test_acc': 0.9816, 'val_acc': 0.8779, 'train': 0.9749, 'test_per_class_f1': 0.9591}
+
+== 3. class imbalance ==
+LR {'none': {'val': 0.627, 'test': 0.9971}, 'class_weight': {'val': 0.6225, 'test': 0.9872}, 'oversampling': {'val': 0.5205, 'test': 0.9536}}
+RF {'none': {'val': 0.3942, 'test': 0.9417}, 'class_weight': {'val': 0.4491, 'test': 0.8635}, 'oversampling': {'val': 0.42, 'test': 0.8972}}
+XGB {'none': {'val': 0.4023, 'test': 0.881}, 'class_weight': {'val': 0.5021, 'test': 0.7936}, 'oversampling': {'val': 0.4997, 'test': 0.7677}}
+MLP {'none': {'val': 0.5208, 'test': 0.9202}, 'oversampling': {'val': 0.4384, 'test': 0.9681}}
+
+== 4. sensor ablation ==
+LR {'All': 0.627, 'Without Temperature': 0.5483, 'Without Light': 0.4705, 'Without Sound': 0.6226, 'Without CO2': 0.6205, 'Without PIR': 0.627, 'Only Temperature': 0.3075, 'Only Light': 0.4336, 'Only Sound': 0.5557, 'Only CO2': 0.3968, 'Only PIR': 0.5526}
+RF {'All': 0.4491, 'Without Temperature': 0.408, 'Without Light': 0.4511, 'Without Sound': 0.4655, 'Without CO2': 0.5406, 'Without PIR': 0.4884, 'Only Temperature': 0.3075, 'Only Light': 0.5478, 'Only Sound': 0.5701, 'Only CO2': 0.4687, 'Only PIR': 0.5533}
+XGB {'All': 0.5021, 'Without Temperature': 0.4166, 'Without Light': 0.4625, 'Without Sound': 0.4786, 'Without CO2': 0.5455, 'Without PIR': 0.4974, 'Only Temperature': 0.3075, 'Only Light': 0.5455, 'Only Sound': 0.5862, 'Only CO2': 0.4057, 'Only PIR': 0.5526}
+MLP {'All': 0.5208, 'Without Temperature': 0.421, 'Without Light': 0.5626, 'Without Sound': 0.508, 'Without CO2': 0.3672, 'Without PIR': 0.4257, 'Only Temperature': 0.3826, 'Only Light': 0.4829, 'Only Sound': 0.5277, 'Only CO2': 0.4253, 'Only PIR': 0.5857}
+
+== 5. robustness ==
+LR {'0': {'val': 0.627, 'test': 0.9971}, '0.1': {'val': 0.6053, 'test': 0.9935}, '0.25': {'val': 0.5906, 'test': 0.9413}, '0.5': {'val': 0.5302, 'test': 0.8113}, '1.0': {'val': 0.416, 'test': 0.5832}}
+RF {'0': {'val': 0.4491, 'test': 0.8635}, '0.1': {'val': 0.4641, 'test': 0.8546}, '0.25': {'val': 0.5057, 'test': 0.8231}, '0.5': {'val': 0.5304, 'test': 0.764}, '1.0': {'val': 0.5336, 'test': 0.6164}}
+XGB {'0': {'val': 0.5021, 'test': 0.7936}, '0.1': {'val': 0.5033, 'test': 0.7956}, '0.25': {'val': 0.5117, 'test': 0.772}, '0.5': {'val': 0.5191, 'test': 0.6979}, '1.0': {'val': 0.4881, 'test': 0.5659}}
+MLP {'0': {'val': 0.5208, 'test': 0.9202}, '0.1': {'val': 0.5267, 'test': 0.9161}, '0.25': {'val': 0.5377, 'test': 0.9013}, '0.5': {'val': 0.5555, 'test': 0.8472}, '1.0': {'val': 0.541, 'test': 0.6915}}
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+C:\Users\bbora\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2823: UserWarning: X has feature names, but KNNImputer was fitted without feature names
+  warnings.warn(
+LR {'Temperature': {'val_mean': 0.5478, 'val_knn': 0.5324, 'val_retrain': 0.5483, 'test_mean': 0.9979, 'test_knn': 0.9979, 'test_retrain': 0.9977}, 'Light': {'val_mean': 0.3208, 'val_knn': 0.4858, 'val_retrain': 0.4705, 'test_mean': 0.2555, 'test_knn': 0.6939, 'test_retrain': 0.6778}, 'Sound': {'val_mean': 0.6271, 'val_knn': 0.6299, 'val_retrain': 0.6226, 'test_mean': 0.9894, 'test_knn': 0.9978, 'test_retrain': 0.9986}, 'CO2': {'val_mean': 0.6164, 'val_knn': 0.5469, 'val_retrain': 0.6205, 'test_mean': 0.808, 'test_knn': 0.9859, 'test_retrain': 0.9566}, 'PIR': {'val_mean': 0.616, 'val_knn': 0.6166, 'val_retrain': 0.627, 'test_mean': 0.9984, 'test_knn': 0.9976, 'test_retrain': 0.9971}}
+RF {'Temperature': {'val_mean': 0.5676, 'val_knn': 0.5064, 'val_retrain': 0.408, 'test_mean': 0.888, 'test_knn': 0.9625, 'test_retrain': 0.9049}, 'Light': {'val_mean': 0.3095, 'val_knn': 0.411, 'val_retrain': 0.4511, 'test_mean': 0.2363, 'test_knn': 0.6919, 'test_retrain': 0.6445}, 'Sound': {'val_mean': 0.441, 'val_knn': 0.4408, 'val_retrain': 0.4655, 'test_mean': 0.8679, 'test_knn': 0.8686, 'test_retrain': 0.8795}, 'CO2': {'val_mean': 0.6203, 'val_knn': 0.4482, 'val_retrain': 0.5406, 'test_mean': 0.9462, 'test_knn': 0.9584, 'test_retrain': 0.7832}, 'PIR': {'val_mean': 0.4629, 'val_knn': 0.444, 'val_retrain': 0.4884, 'test_mean': 0.8649, 'test_knn': 0.8582, 'test_retrain': 0.8359}}
+XGB {'Temperature': {'val_mean': 0.5318, 'val_knn': 0.4902, 'val_retrain': 0.4166, 'test_mean': 0.8341, 'test_knn': 0.8329, 'test_retrain': 0.8582}, 'Light': {'val_mean': 0.3075, 'val_knn': 0.3908, 'val_retrain': 0.4625, 'test_mean': 0.2204, 'test_knn': 0.7019, 'test_retrain': 0.6404}, 'Sound': {'val_mean': 0.4882, 'val_knn': 0.4922, 'val_retrain': 0.4786, 'test_mean': 0.8016, 'test_knn': 0.7989, 'test_retrain': 0.7965}, 'CO2': {'val_mean': 0.6128, 'val_knn': 0.4552, 'val_retrain': 0.5455, 'test_mean': 0.9216, 'test_knn': 0.9569, 'test_retrain': 0.8485}, 'PIR': {'val_mean': 0.5032, 'val_knn': 0.5032, 'val_retrain': 0.4974, 'test_mean': 0.7936, 'test_knn': 0.7936, 'test_retrain': 0.8001}}
+MLP {'Temperature': {'val_mean': 0.5367, 'val_knn': 0.4927, 'val_retrain': 0.421, 'test_mean': 0.9377, 'test_knn': 0.9446, 'test_retrain': 0.9497}, 'Light': {'val_mean': 0.5423, 'val_knn': 0.4731, 'val_retrain': 0.5626, 'test_mean': 0.5931, 'test_knn': 0.7152, 'test_retrain': 0.6536}, 'Sound': {'val_mean': 0.4945, 'val_knn': 0.4782, 'val_retrain': 0.508, 'test_mean': 0.902, 'test_knn': 0.9207, 'test_retrain': 0.9118}, 'CO2': {'val_mean': 0.4982, 'val_knn': 0.5159, 'val_retrain': 0.3672, 'test_mean': 0.8976, 'test_knn': 0.9813, 'test_retrain': 0.9376}, 'PIR': {'val_mean': 0.5535, 'val_knn': 0.5105, 'val_retrain': 0.4257, 'test_mean': 0.9099, 'test_knn': 0.965, 'test_retrain': 0.8865}}
+
+== 6. efficiency ==
+LR {'train_s': 0.096, 'inference_us_per_sample': 0.47, 'size_kb': 2.2, 'test_macro_f1_tuned': 0.9971}
+RF {'train_s': 0.188, 'inference_us_per_sample': 10.25, 'size_kb': 799.8, 'test_macro_f1_tuned': 0.8694}
+XGB {'train_s': 0.222, 'inference_us_per_sample': 2.14, 'size_kb': 501.4, 'test_macro_f1_tuned': 0.7952}
+MLP {'train_s': 0.532, 'inference_us_per_sample': 0.91, 'size_kb': 17.5, 'test_macro_f1_tuned': 0.9002}
+
+== 7. leave-one-day-out ==
+LR {'2017/12/22': 0.8908, '2017/12/23': 0.9423, '2018/01/10': 0.5859, 'mean': 0.8063}
+RF {'2017/12/22': 0.8456, '2017/12/23': 0.8389, '2018/01/10': 0.5234, 'mean': 0.736}
+XGB {'2017/12/22': 0.7688, '2017/12/23': 0.7835, '2018/01/10': 0.5236, 'mean': 0.692}
+MLP {'2017/12/22': 0.8172, '2017/12/23': 0.8873, '2018/01/10': 0.5183, 'mean': 0.7409}
+wrote C:\Users\bbora\Desktop\ml\CS464_Occupancy\results\final_results.json

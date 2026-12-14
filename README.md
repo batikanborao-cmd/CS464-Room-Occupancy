@@ -16,6 +16,11 @@ src/leave_one_day_out.py        leave-one-occupied-day-out diagnostic
 figures/                        generated plots
 results/                        generated metrics
 report/                         progress report: PDF, Word (.docx), LaTeX source (main.tex, Overleaf-ready), build_report.py
+src/final_experiments.py        final experiments: tuning on validation, final test comparison, class imbalance,
+                                sensor ablation, noise, missing sensors + imputation, efficiency, leave-one-day-out
+src/make_final_figures.py       figures/final_*.png from results/final_results.json
+final_report/                   final report: PDF, Word, LaTeX (build_final_report.py, content.py)
+presentation/                   final presentation PDF (build_slides.py)
 ```
 
 ## How to run
@@ -27,6 +32,10 @@ python eda.py
 python train_rf.py
 python verify_and_ablate.py
 python leave_one_day_out.py
+python final_experiments.py     # about 2 minutes on a laptop CPU
+python make_final_figures.py
+cd ../final_report && python build_final_report.py
+cd ../presentation && python build_slides.py
 ```
 
 ## Evaluation protocol (follows TA feedback)
@@ -64,7 +73,18 @@ Observations:
 - Validation errors are not caused by light alone: 184 of 201 class-3 samples (dark room) are predicted empty,
   but 77 of 93 class-2 samples are predicted as 3 under normal light, and removing light does not help RF.
 
-## Next steps (final report)
+## Final results (tuned on validation, scored on the test day)
+
+| Model | Val macro-F1 (0/2/3) | Test macro-F1 | Leave-one-day-out mean |
+|---|---|---|---|
+| Logistic Regression (C=10) | **0.627** | **0.997** | **0.806** |
+| Random Forest | 0.449 | 0.869 | 0.736 |
+| XGBoost | 0.485 | 0.795 | 0.692 |
+| MLP (16 hidden units) | 0.492 | 0.900 | 0.741 |
+
+Random models: mean of seeds 0–4. Details, robustness and ablation results are in `final_report/20_Final_Report.pdf`.
+
+## Next steps (written for the progress report)
 
 XGBoost and MLP on the same split; hyperparameter tuning on validation; fuller sensor ablation,
 noise robustness, missing-sensor simulation, class-imbalance handling, efficiency analysis.
