@@ -157,8 +157,11 @@ rng = np.random.default_rng(0)
 
 def oversample(Xtr, ytr, seed):
     r = np.random.default_rng(seed)
-    n = np.bincount(ytr).max()
-    idx = np.concatenate([r.choice(np.where(ytr == c)[0], n, replace=True) for c in np.unique(ytr)])
+    # keep every original sample; add random copies of the minority classes until each matches the largest class
+    counts = np.bincount(ytr)
+    n = counts.max()
+    extra = [r.choice(np.where(ytr == c)[0], n - counts[c], replace=True) for c in np.unique(ytr) if counts[c] < n]
+    idx = np.concatenate([np.arange(len(ytr))] + extra)
     return Xtr.iloc[idx], ytr[idx]
 
 
@@ -171,7 +174,8 @@ for name in GRIDS:
     res = {}
     for vname, p in variants.items():
         v, t = [], []
-        for s in seeds_for(name, SEL_SEEDS):
+        # oversampling is random, so it uses seeds 0-2 even for the deterministic Logistic Regression
+        for s in (SEL_SEEDS if vname == "oversampling" else seeds_for(name, SEL_SEEDS)):
             Xtr, ytr = (oversample(X["train"], y["train"], s) if vname == "oversampling" else (X["train"], y["train"]))
             m = fit(name, p, Xtr, ytr, s)
             v.append(mf1(y["val"], m.predict(X["val"]), VAL_LABELS)); t.append(mf1(y["test"], m.predict(X["test"])))

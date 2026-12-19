@@ -97,7 +97,7 @@ Two observations shaped how we designed the experiments:
 \end{figure}
 
 \subsection{Dataset Preprocessing}
-\textbf{Day-based split.} Readings taken 30 s apart are very similar, so a random split would put almost the same sample in both training and test data and give optimistic scores. We therefore split the data \textbf{by calendar day}: validation days are separate from the test day, and \textbf{the same split is used for every model and every main experiment} (only the leave-one-day-out check in Section 5 uses other splits). Because only three days are occupied, each split gets exactly one occupied day, plus empty days (Table 3, Figure 3). The code checks that no day appears in more than one split.
+\textbf{Day-based split.} Readings taken 30 s apart are very similar, so a random split would put almost the same sample in both training and test data and give optimistic scores. We therefore split the data \textbf{by calendar day}: validation days are separate from the test day, and \textbf{the same split is used for every model and every main experiment} (only the leave-one-day-out check in Section 5 uses other splits). Because only three days are occupied, each split gets exactly one occupied day; training and validation also contain empty days (Table 3, Figure 3). The code checks that no day appears in more than one split.
 
 \begin{table}[H]
 \centering
@@ -182,7 +182,7 @@ The experiments and their goals are:
 \begin{enumerate}
   \item \textbf{Hyperparameter tuning.} For each model we train every configuration of the grid in Table 5 on the training days and score it on the validation days (mean of seeds 0--2). The configuration with the highest validation macro-F1 is selected. The test day plays no role in this choice.
   \item \textbf{Final comparison.} The selected configuration of each model is trained with seeds 0--4 and evaluated on the test day. For reference, we also report a default configuration of each model, which uses the library default values for the tuned hyperparameters (LR: C = 1; RF: 100 trees; XGBoost: 100 rounds, depth 6, learning rate 0.3; MLP: 100 hidden units, alpha = 0.0001) and keeps the fixed settings of Section 4 (for example XGBoost subsampling 0.8 and MLP early stopping).
-  \item \textbf{Class imbalance.} For each selected model we compare no re-weighting, class-balanced weights and random oversampling of the minority classes in the training data.
+  \item \textbf{Class imbalance.} For each selected model we compare no re-weighting, class-balanced weights and random oversampling. Oversampling keeps every original training sample and adds random copies of the minority-class samples until each class is as large as the empty-room class. Because it is random, it uses seeds 0--2 for every model, including Logistic Regression. For the MLP, copies of the same sample can fall into both its training part and its internal early-stopping part, so its early stopping is less reliable in this setting.
   \item \textbf{Sensor ablation.} We retrain each selected model with one sensor type removed and with only one sensor type, and score it on validation only.
   \item \textbf{Noise robustness.} We add Gaussian noise to every continuous feature of the validation and test data, with a standard deviation of 0, 0.1, 0.25, 0.5 or 1 times the training standard deviation of that feature (three noise draws per level). The binary PIR features are left unchanged.
   \item \textbf{Missing sensors.} We remove one sensor group from the validation and test data and fill it with (a) the training mean, (b) a k-nearest-neighbour imputer (k = 5) fitted on the training data that estimates the missing group from the other sensors, or (c) we retrain the model without that group.
@@ -219,7 +219,7 @@ MLP (default) & 0.417 $\pm$ 0.030 & 0.955 $\pm$ 0.031 & 0.982 & 0.975 \\
 \caption{Validation and test macro-F1 of the tuned models (error bars: std over seeds).}
 \end{figure}
 
-Logistic Regression has the highest validation macro-F1 (0.627), so it is our selected model. It also reaches 0.997 macro-F1 on the test day, with only four errors out of 2,779 samples (Figure 5). Tuning raised the validation score of every model (by 0.045--0.075), but for the three non-linear models it \textbf{lowered} the test score: for example, Random Forest went from 0.927 to 0.869 and XGBoost from 0.836 to 0.795. Both selected tree models use class-balanced weights, which help on the validation day but make them confuse two and three people on the test day (138 and 142 two-person samples predicted as three). With only one occupied validation day, the selection adapts to that particular day; this is the main limitation of the study.
+Logistic Regression has the highest validation macro-F1 (0.627), so it is our selected model. It also reaches 0.997 macro-F1 on the test day, with only four errors out of 2,779 samples (Figure 5). Tuning raised the validation score of every model (by 0.045--0.075), but for the three non-linear models it \textbf{lowered} the test score: for example, Random Forest went from 0.927 to 0.869 and XGBoost from 0.836 to 0.795. Both selected tree models use class-balanced weights, which help on the validation day, and on the test day they confuse two and three people (138 and 142 two-person samples predicted as three). For Random Forest, class weights are the only difference from the default configuration; for XGBoost the learning rate also changed, so we cannot attribute these errors to the weights alone. With only one occupied validation day, the selection adapts to that particular day; this is the main limitation of the study.
 
 The tree models and the MLP fit the training data very closely (train macro-F1 0.97--1.00) and still lose a lot on the validation day. Logistic Regression is less flexible, and this seems to help it transfer to new days.
 
@@ -245,16 +245,16 @@ Figure 6 shows the same two error groups for all models. First, almost all three
 \toprule
 \textbf{Model} & \textbf{No re-weighting} & \textbf{Class weights} & \textbf{Oversampling} \\
 \midrule
-Logistic Regression & 0.627 / 0.997 & 0.623 / 0.987 & 0.521 / 0.954 \\
-Random Forest & 0.394 / 0.942 & 0.449 / 0.864 & 0.420 / 0.897 \\
-XGBoost & 0.402 / 0.881 & 0.502 / 0.794 & 0.500 / 0.768 \\
-MLP & 0.521 / 0.920 & -- & 0.438 / 0.968 \\
+Logistic Regression & 0.627 / 0.997 & 0.623 / 0.987 & 0.557 / 0.967 \\
+Random Forest & 0.394 / 0.942 & 0.449 / 0.864 & 0.430 / 0.897 \\
+XGBoost & 0.402 / 0.881 & 0.502 / 0.794 & 0.500 / 0.769 \\
+MLP & 0.521 / 0.920 & -- & 0.476 / 0.983 \\
 \bottomrule
 \end{tabular}
 \caption{Class-imbalance handling for the selected configurations: validation / test macro-F1 (mean of seeds 0--2). MLPClassifier has no class\_weight parameter; we did not try sample-weighted MLP training.}
 \end{table}
 
-Re-weighting the classes helps the tree models on validation (Random Forest 0.394 $\rightarrow$ 0.449, XGBoost 0.402 $\rightarrow$ 0.502), which is why the tuning selected it, but it lowers their test scores. Oversampling is worse than no re-weighting for Logistic Regression and the MLP on validation. In our data, imbalance handling mainly moves errors between classes 2 and 3 and cannot fix the dark-room problem, which is a shift in the input rather than a lack of minority samples.
+Re-weighting the classes helps the tree models on validation (Random Forest 0.394 $\rightarrow$ 0.449, XGBoost 0.402 $\rightarrow$ 0.502), which is why the tuning selected it, but it lowers their test scores. Oversampling also helps the tree models on validation (Random Forest 0.394 $\rightarrow$ 0.430, XGBoost 0.402 $\rightarrow$ 0.500), but is worse than no re-weighting for Logistic Regression (0.627 $\rightarrow$ 0.557) and the MLP (0.521 $\rightarrow$ 0.476). On the test day it lowers Logistic Regression and the tree models, while the MLP improves (0.920 $\rightarrow$ 0.983). In our data, imbalance handling mainly moves errors between classes 2 and 3 and cannot fix the dark-room problem, which is a shift in the input rather than a lack of minority samples.
 
 \subsection{Sensor Ablation}
 \begin{figure}[H]
@@ -281,7 +281,7 @@ On the test day all models lose performance as the noise grows, apart from a neg
 \caption{Test macro-F1 when one sensor group is missing (mean of seeds 0--2). Dashed line: no sensor missing.}
 \end{figure}
 
-Losing the light sensors is by far the most harmful case (Figure 9). With mean imputation every light reading becomes the training mean, which looks like a weakly lit room, and test macro-F1 falls to 0.22--0.26 for LR, RF and XGBoost; the MLP is less affected (0.593). The kNN imputer, which estimates the light values from the other sensors, recovers 0.69--0.70 for these three models (0.715 for the MLP), and is also better than retraining without light (0.64--0.68). Missing CO\textsubscript{2} also hurts Logistic Regression with mean imputation (0.808), but kNN imputation brings it back to 0.986. Missing temperature, sound or PIR changes the test score less. kNN imputation is the best or close to the best strategy in most cases on the test day, while mean imputation is risky for sensors with a large range such as light.
+Losing the light sensors is by far the most harmful case (Figure 9). With mean imputation every light reading becomes the training mean, which looks like a weakly lit room, and test macro-F1 falls to 0.22--0.26 for LR, RF and XGBoost; the MLP is less affected (0.593). The kNN imputer, which estimates the light values from the other sensors, recovers 0.69--0.70 for these three models (0.715 for the MLP), and is also better than retraining without light (0.64--0.68). Missing CO\textsubscript{2} also hurts Logistic Regression with mean imputation (0.808), but kNN imputation brings it back to 0.986. Missing temperature, sound or PIR changes the test score less. On the validation day, with light missing, retraining without light is the best strategy for Random Forest, XGBoost and the MLP (0.451, 0.463 and 0.563) and kNN for Logistic Regression (0.486); mean imputation is the worst strategy for LR and the tree models there as well. kNN imputation is the best or close to the best strategy in most cases on the test day, while mean imputation is risky for sensors with a large range such as light.
 
 \subsection{Efficiency}
 \begin{table}[H]
@@ -290,10 +290,10 @@ Losing the light sensors is by far the most harmful case (Figure 9). With mean i
 \toprule
 \textbf{Model} & \textbf{Training time (s)} & \textbf{Inference (\textmu{}s/sample)} & \textbf{Model size (KB)} & \textbf{Val macro-F1} \\
 \midrule
-Logistic Regression & 0.10 & 0.5 & 2.2 & 0.627 \\
-Random Forest & 0.19 & 10.3 & 799.8 & 0.449 \\
-XGBoost & 0.22 & 2.1 & 501.4 & 0.485 \\
-MLP & 0.53 & 0.9 & 17.5 & 0.492 \\
+Logistic Regression & 0.11 & 0.3 & 2.2 & 0.627 \\
+Random Forest & 0.17 & 12.0 & 799.8 & 0.449 \\
+XGBoost & 0.17 & 1.8 & 501.4 & 0.485 \\
+MLP & 0.40 & 0.7 & 17.5 & 0.492 \\
 \bottomrule
 \end{tabular}
 \caption{Efficiency of the selected models (training on 5,305 samples; inference averaged over the test day)}

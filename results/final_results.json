@@ -50,7 +50,7 @@
   "tuning": {
     "LR": {
       "n_configs": 10,
-      "seconds": 1.6,
+      "seconds": 1.9,
       "top": [
         {
           "params": "C=10, cw=None",
@@ -134,7 +134,7 @@
     },
     "RF": {
       "n_configs": 36,
-      "seconds": 39.9,
+      "seconds": 42.3,
       "top": [
         {
           "params": "n=100, depth=None, leaf=1, cw=balanced",
@@ -348,7 +348,7 @@
     },
     "XGB": {
       "n_configs": 24,
-      "seconds": 19.1,
+      "seconds": 20.1,
       "top": [
         {
           "params": "n=100, depth=6, lr=0.05, cw=balanced",
@@ -502,7 +502,7 @@
     },
     "MLP": {
       "n_configs": 9,
-      "seconds": 11.2,
+      "seconds": 8.3,
       "top": [
         {
           "params": "h=(16,), alpha=0.01, cw=None",
@@ -1321,8 +1321,8 @@
         "test": 0.9872
       },
       "oversampling": {
-        "val": 0.5205,
-        "test": 0.9536
+        "val": 0.5573,
+        "test": 0.9668
       }
     },
     "RF": {
@@ -1335,7 +1335,7 @@
         "test": 0.8635
       },
       "oversampling": {
-        "val": 0.42,
+        "val": 0.4296,
         "test": 0.8972
       }
     },
@@ -1349,8 +1349,8 @@
         "test": 0.7936
       },
       "oversampling": {
-        "val": 0.4997,
-        "test": 0.7677
+        "val": 0.5,
+        "test": 0.7689
       }
     },
     "MLP": {
@@ -1359,8 +1359,8 @@
         "test": 0.9202
       },
       "oversampling": {
-        "val": 0.4384,
-        "test": 0.9681
+        "val": 0.4762,
+        "test": 0.9828
       }
     }
   },
@@ -1680,26 +1680,26 @@
   },
   "efficiency": {
     "LR": {
-      "train_s": 0.096,
-      "inference_us_per_sample": 0.47,
+      "train_s": 0.112,
+      "inference_us_per_sample": 0.34,
       "size_kb": 2.2,
       "test_macro_f1_tuned": 0.9971
     },
     "RF": {
-      "train_s": 0.188,
-      "inference_us_per_sample": 10.25,
+      "train_s": 0.174,
+      "inference_us_per_sample": 12.02,
       "size_kb": 799.8,
       "test_macro_f1_tuned": 0.8694
     },
     "XGB": {
-      "train_s": 0.222,
-      "inference_us_per_sample": 2.14,
+      "train_s": 0.171,
+      "inference_us_per_sample": 1.78,
       "size_kb": 501.4,
       "test_macro_f1_tuned": 0.7952
     },
     "MLP": {
-      "train_s": 0.532,
-      "inference_us_per_sample": 0.91,
+      "train_s": 0.402,
+      "inference_us_per_sample": 0.68,
       "size_kb": 17.5,
       "test_macro_f1_tuned": 0.9002
     }

@@ -56,7 +56,7 @@ d.bullets(["<b>Macro-F1</b>: average F1 of the classes, each class counts equall
 d.slide("Models")
 rows = [("Logistic Regression", "linear score per class + softmax, L2 penalty (C)"),
         ("Random Forest", "many deep trees on bootstrap samples, probabilities averaged"),
-        ("XGBoost", "trees added one by one, each fixing earlier errors"),
+        ("XGBoost", "boosting rounds (one tree per class each), fixing earlier errors"),
         ("MLP", "small neural network, ReLU, Adam, early stopping")]
 y = 430
 for n, t in rows:
@@ -96,7 +96,7 @@ d.bullets(["Compared: no re-weighting, class weights, random oversampling",
            f"Class weights help trees on validation (RF {im['RF']['none']['val']:.3f} → {im['RF']['class_weight']['val']:.3f}, "
            f"XGB {im['XGB']['none']['val']:.3f} → {im['XGB']['class_weight']['val']:.3f})",
            "  … but lower their test score",
-           "Oversampling hurts LR and MLP on validation",
+           "Oversampling (minority copies): helps trees, hurts LR and MLP on validation",
            "Imbalance handling moves errors between classes 2 and 3",
            "It cannot fix the dark room: that is a shift in the input"], 50, 430, 860, size=21)
 
@@ -112,7 +112,7 @@ d.bullets(["LR needs light: 0.627 → 0.471 without it",
 # 12
 d.slide("Noise Robustness")
 d.image(FIG / "final_noise.png", 40, 455, w=880, h=320)
-d.bullets(["Test: scores fall as noise grows; LR highest for small noise, MLP for strong noise",
+d.bullets(["Test: scores mostly fall as noise grows; LR highest for small noise, MLP for strong",
            "Validation: noise helps RF and MLP. Possible reason: it blurs the misleading low light values"], 50, 125, 860, size=17)
 
 # 13

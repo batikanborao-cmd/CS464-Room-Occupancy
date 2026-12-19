@@ -57,8 +57,8 @@ SCRIPT = [
          "computes one score per class from the standardised sensor values and turns these scores into "
          "probabilities with softmax. The parameter C controls regularisation: a small C keeps the model simple. "
          "Random Forest trains many deep decision trees, each on a bootstrap sample and with a random subset of "
-         "features at each split, and averages their class probabilities. XGBoost also uses trees, but adds them "
-         "one by one, and each new tree corrects the errors of the previous ones. The MLP is a small neural network "
+         "features at each split, and averages their class probabilities. XGBoost also uses trees, but builds them "
+         "in rounds, one tree per class in each round, and each round corrects the errors of the previous ones. The MLP is a small neural network "
          "with ReLU units, trained with Adam and early stopping."),
         ("7 · Hyperparameter Tuning",
          "For each model we ran a grid search. Every configuration was trained on the training days and scored on "
@@ -81,8 +81,8 @@ SCRIPT = [
          "mainly because it gets most two-person samples right, 84 of 93."),
         ("10 · Class Imbalance",
          "Since most readings come from an empty room, we also tried class weights and random oversampling. Class "
-         "weights improved the tree models on validation, but lowered their test scores. Oversampling made Logistic "
-         "Regression and the MLP worse on validation. These methods mostly move errors between two and three "
+         "weights improved the tree models on validation, but lowered their test scores. Oversampling, which adds copies of the rare "
+         "samples, helped the trees but made Logistic Regression and the MLP worse on validation. These methods mostly move errors between two and three "
          "people. They cannot fix the dark room, because that is a change in the input, not a lack of rare samples. "
          "Öykü continues with the robustness experiments."),
     ]),
@@ -93,7 +93,7 @@ SCRIPT = [
          "to 0.471. Both tree models improve without CO2, and with only sound or only motion they even beat the full "
          "model. No subset helped every model, so we kept all sensors."),
         ("12 · Noise Robustness",
-         "Next, we added Gaussian noise to the readings. On the test day, the scores fall as the noise grows. "
+         "Next, we added Gaussian noise to the readings. On the test day, the scores mostly fall as the noise grows. "
          "Logistic Regression stays highest for small noise, and the MLP for very strong noise. On validation, noise "
          "helps Random Forest and the MLP. One possible reason is that it blurs the misleading low light values."),
         ("13 · Missing Sensors",

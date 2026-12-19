@@ -97,7 +97,7 @@ h2("Dataset Preprocessing")
 p("**Day-based split.** Readings taken 30 s apart are very similar, so a random split would put almost the same "
   "sample in both training and test data and give optimistic scores. We therefore split the data "
   "**by calendar day**: validation days are separate from the test day, and **the same split is used for every model "
-  "and every main experiment** (only the leave-one-day-out check in Section 5 uses other splits). Because only three days are occupied, each split gets exactly one occupied day, plus empty days "
+  "and every main experiment** (only the leave-one-day-out check in Section 5 uses other splits). Because only three days are occupied, each split gets exactly one occupied day; training and validation also contain empty days "
   "(Table 3, Figure 3). The code checks that no day appears in more than one split.")
 table("Fixed day-based split and samples per class",
       ["Split", "Days", "0", "1", "2", "3", "Total"],
@@ -190,7 +190,10 @@ ol("**Hyperparameter tuning.** For each model we train every configuration of th
    "MLP: 100 hidden units, alpha = 0.0001) and keeps the fixed settings of Section 4 (for example XGBoost subsampling "
    "0.8 and MLP early stopping).",
    "**Class imbalance.** For each selected model we compare no re-weighting, class-balanced weights and random "
-   "oversampling of the minority classes in the training data.",
+   "oversampling. Oversampling keeps every original training sample and adds random copies of the minority-class "
+   "samples until each class is as large as the empty-room class. Because it is random, it uses seeds 0–2 for every "
+   "model, including Logistic Regression. For the MLP, copies of the same sample can fall into both its training part "
+   "and its internal early-stopping part, so its early stopping is less reliable in this setting.",
    "**Sensor ablation.** We retrain each selected model with one sensor type removed and with only one sensor type, "
    "and score it on validation only.",
    "**Noise robustness.** We add Gaussian noise to every continuous feature of the validation and test data, with a "
@@ -225,8 +228,10 @@ p(f"Logistic Regression has the highest validation macro-F1 ({f(FIN['LR_tuned'][
   "the three non-linear models it **lowered** the test score: for example, Random Forest went from "
   f"{f(FIN['RF_default']['test']['mean'])} to {f(FIN['RF_tuned']['test']['mean'])} and XGBoost from "
   f"{f(FIN['XGB_default']['test']['mean'])} to {f(FIN['XGB_tuned']['test']['mean'])}. Both selected tree models use "
-  "class-balanced weights, which help on the validation day but make them confuse two and three people on the test "
-  "day (138 and 142 two-person samples predicted as three). With only one occupied validation day, the selection "
+  "class-balanced weights, which help on the validation day, and on the test day they confuse two and three people "
+  "(138 and 142 two-person samples predicted as three). For Random Forest, class weights are the only difference "
+  "from the default configuration; for XGBoost the learning rate also changed, so we cannot attribute these errors "
+  "to the weights alone. With only one occupied validation day, the selection "
   "adapts to that particular day; this is the main limitation of the study.")
 p("The tree models and the MLP fit the training data very closely (train macro-F1 0.97–1.00) and still lose a lot "
   "on the validation day. Logistic Regression is less flexible, and this seems to help it transfer to new days.")
@@ -256,8 +261,10 @@ table("Class-imbalance handling for the selected configurations: validation / te
       "MLPClassifier has no class_weight parameter; we did not try sample-weighted MLP training.",
       ["Model", "No re-weighting", "Class weights", "Oversampling"], rows, align="lrrr", widths=[4, 3.6, 3.6, 3.6])
 p("Re-weighting the classes helps the tree models on validation (Random Forest 0.394 → 0.449, XGBoost 0.402 → 0.502), "
-  "which is why the tuning selected it, but it lowers their test scores. Oversampling is worse than no re-weighting "
-  "for Logistic Regression and the MLP on validation. In our data, imbalance handling mainly moves errors between "
+  "which is why the tuning selected it, but it lowers their test scores. Oversampling also helps the tree models on validation "
+  "(Random Forest 0.394 → 0.430, XGBoost 0.402 → 0.500), but is worse than no re-weighting for Logistic Regression "
+  "(0.627 → 0.557) and the MLP (0.521 → 0.476). On the test day it lowers Logistic Regression and the tree models, "
+  "while the MLP improves (0.920 → 0.983). In our data, imbalance handling mainly moves errors between "
   "classes 2 and 3 and cannot fix the dark-room problem, which is a shift in the input rather than a lack of "
   "minority samples.")
 
@@ -289,7 +296,9 @@ p("Losing the light sensors is by far the most harmful case (Figure 9). With mea
   "becomes the training mean, which looks like a weakly lit room, and test macro-F1 falls to 0.22–0.26 for LR, RF and "
   "XGBoost; the MLP is less affected (0.593). The kNN imputer, which estimates the light values from the other "
   "sensors, recovers 0.69–0.70 for these three models (0.715 for the MLP), and is also better than retraining without light (0.64–0.68). Missing CO2 also hurts Logistic Regression with mean "
-  "imputation (0.808), but kNN imputation brings it back to 0.986. Missing temperature, sound or PIR changes the test score less. "
+  "imputation (0.808), but kNN imputation brings it back to 0.986. Missing temperature, sound or PIR changes the test score less. On the validation day, with light missing, "
+  "retraining without light is the best strategy for Random Forest, XGBoost and the MLP (0.451, 0.463 and 0.563) and kNN "
+  "for Logistic Regression (0.486); mean imputation is the worst strategy for LR and the tree models there as well. "
   "kNN imputation is the best or close to the best strategy in most cases on the test day, while mean imputation is "
   "risky for sensors with a large range such as light.")
 

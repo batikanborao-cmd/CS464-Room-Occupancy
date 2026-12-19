@@ -1,8 +1,8 @@
 == 1. tuning on validation ==
 LR 10 configs, best {'params': 'C=10, cw=None', 'val_macro_f1': 0.627, 'val_std': 0.0} 2s
-RF 36 configs, best {'params': 'n=100, depth=None, leaf=1, cw=balanced', 'val_macro_f1': 0.4491, 'val_std': 0.0238} 40s
-XGB 24 configs, best {'params': 'n=100, depth=6, lr=0.05, cw=balanced', 'val_macro_f1': 0.5021, 'val_std': 0.0419} 19s
-MLP 9 configs, best {'params': 'h=(16,), alpha=0.01, cw=None', 'val_macro_f1': 0.5208, 'val_std': 0.0446} 11s
+RF 36 configs, best {'params': 'n=100, depth=None, leaf=1, cw=balanced', 'val_macro_f1': 0.4491, 'val_std': 0.0238} 42s
+XGB 24 configs, best {'params': 'n=100, depth=6, lr=0.05, cw=balanced', 'val_macro_f1': 0.5021, 'val_std': 0.0419} 20s
+MLP 9 configs, best {'params': 'h=(16,), alpha=0.01, cw=None', 'val_macro_f1': 0.5208, 'val_std': 0.0446} 8s
 
 == 2. final comparison ==
 LR tuned {'val': 0.627, 'test': 0.9971, 'test_acc': 0.9986, 'val_acc': 0.8998, 'train': 0.98, 'test_per_class_f1': 0.997}
@@ -15,10 +15,10 @@ MLP tuned {'val': 0.4921, 'test': 0.9002, 'test_acc': 0.9614, 'val_acc': 0.8953,
 MLP default {'val': 0.4167, 'test': 0.9548, 'test_acc': 0.9816, 'val_acc': 0.8779, 'train': 0.9749, 'test_per_class_f1': 0.9591}
 
 == 3. class imbalance ==
-LR {'none': {'val': 0.627, 'test': 0.9971}, 'class_weight': {'val': 0.6225, 'test': 0.9872}, 'oversampling': {'val': 0.5205, 'test': 0.9536}}
-RF {'none': {'val': 0.3942, 'test': 0.9417}, 'class_weight': {'val': 0.4491, 'test': 0.8635}, 'oversampling': {'val': 0.42, 'test': 0.8972}}
-XGB {'none': {'val': 0.4023, 'test': 0.881}, 'class_weight': {'val': 0.5021, 'test': 0.7936}, 'oversampling': {'val': 0.4997, 'test': 0.7677}}
-MLP {'none': {'val': 0.5208, 'test': 0.9202}, 'oversampling': {'val': 0.4384, 'test': 0.9681}}
+LR {'none': {'val': 0.627, 'test': 0.9971}, 'class_weight': {'val': 0.6225, 'test': 0.9872}, 'oversampling': {'val': 0.5573, 'test': 0.9668}}
+RF {'none': {'val': 0.3942, 'test': 0.9417}, 'class_weight': {'val': 0.4491, 'test': 0.8635}, 'oversampling': {'val': 0.4296, 'test': 0.8972}}
+XGB {'none': {'val': 0.4023, 'test': 0.881}, 'class_weight': {'val': 0.5021, 'test': 0.7936}, 'oversampling': {'val': 0.5, 'test': 0.7689}}
+MLP {'none': {'val': 0.5208, 'test': 0.9202}, 'oversampling': {'val': 0.4762, 'test': 0.9828}}
 
 == 4. sensor ablation ==
 LR {'All': 0.627, 'Without Temperature': 0.5483, 'Without Light': 0.4705, 'Without Sound': 0.6226, 'Without CO2': 0.6205, 'Without PIR': 0.627, 'Only Temperature': 0.3075, 'Only Light': 0.4336, 'Only Sound': 0.5557, 'Only CO2': 0.3968, 'Only PIR': 0.5526}
@@ -57,10 +57,10 @@ XGB {'Temperature': {'val_mean': 0.5318, 'val_knn': 0.4902, 'val_retrain': 0.416
 MLP {'Temperature': {'val_mean': 0.5367, 'val_knn': 0.4927, 'val_retrain': 0.421, 'test_mean': 0.9377, 'test_knn': 0.9446, 'test_retrain': 0.9497}, 'Light': {'val_mean': 0.5423, 'val_knn': 0.4731, 'val_retrain': 0.5626, 'test_mean': 0.5931, 'test_knn': 0.7152, 'test_retrain': 0.6536}, 'Sound': {'val_mean': 0.4945, 'val_knn': 0.4782, 'val_retrain': 0.508, 'test_mean': 0.902, 'test_knn': 0.9207, 'test_retrain': 0.9118}, 'CO2': {'val_mean': 0.4982, 'val_knn': 0.5159, 'val_retrain': 0.3672, 'test_mean': 0.8976, 'test_knn': 0.9813, 'test_retrain': 0.9376}, 'PIR': {'val_mean': 0.5535, 'val_knn': 0.5105, 'val_retrain': 0.4257, 'test_mean': 0.9099, 'test_knn': 0.965, 'test_retrain': 0.8865}}
 
 == 6. efficiency ==
-LR {'train_s': 0.096, 'inference_us_per_sample': 0.47, 'size_kb': 2.2, 'test_macro_f1_tuned': 0.9971}
-RF {'train_s': 0.188, 'inference_us_per_sample': 10.25, 'size_kb': 799.8, 'test_macro_f1_tuned': 0.8694}
-XGB {'train_s': 0.222, 'inference_us_per_sample': 2.14, 'size_kb': 501.4, 'test_macro_f1_tuned': 0.7952}
-MLP {'train_s': 0.532, 'inference_us_per_sample': 0.91, 'size_kb': 17.5, 'test_macro_f1_tuned': 0.9002}
+LR {'train_s': 0.112, 'inference_us_per_sample': 0.34, 'size_kb': 2.2, 'test_macro_f1_tuned': 0.9971}
+RF {'train_s': 0.174, 'inference_us_per_sample': 12.02, 'size_kb': 799.8, 'test_macro_f1_tuned': 0.8694}
+XGB {'train_s': 0.171, 'inference_us_per_sample': 1.78, 'size_kb': 501.4, 'test_macro_f1_tuned': 0.7952}
+MLP {'train_s': 0.402, 'inference_us_per_sample': 0.68, 'size_kb': 17.5, 'test_macro_f1_tuned': 0.9002}
 
 == 7. leave-one-day-out ==
 LR {'2017/12/22': 0.8908, '2017/12/23': 0.9423, '2018/01/10': 0.5859, 'mean': 0.8063}
