@@ -1,5 +1,6 @@
 """Content of the CS464 final report (Group 20). Numbers come from results/*.json."""
 import json
+from decimal import ROUND_HALF_UP, Decimal
 import re
 from pathlib import Path
 
@@ -8,12 +9,13 @@ FIN = R["final"]
 
 
 def f(x, n=3):
-    return f"{x:.{n}f}"
+    # half-up rounding of the stored values, so 0.4705 -> 0.471 everywhere
+    return str(Decimal(str(x)).quantize(Decimal(1).scaleb(-n), rounding=ROUND_HALF_UP))
 
 
 def ms(key, split):
     d = FIN[key][split]
-    return f"{d['mean']:.3f} ± {d['std']:.3f}" if d["std"] > 0 else f"{d['mean']:.3f}"
+    return f"{f(d['mean'])} ± {f(d['std'])}" if d["std"] > 0 else f(d["mean"])
 
 
 TITLE = ["CS 464", "Final Report: Robust Room Occupancy Estimation", "Group 20"]
@@ -44,7 +46,7 @@ p("The goal of this project is to estimate how many people are in a room (0, 1, 
   "sensors: temperature, light, sound, CO2 and passive-infrared (PIR) motion sensors. Knowing the occupancy of a room "
   "is useful for controlling heating, ventilation and lighting, and doing it without cameras protects the privacy of "
   "the people inside.")
-p("A model that works only on the days it was trained on is of little use in a real building. Our main question is "
+p("In a building, the model has to work on days it has never seen. Our main question is "
   "therefore not only how accurate the models are, but how well they **transfer to a new day**, and how they behave "
   "when the input is imperfect. We compare four models, Logistic Regression, Random Forest, XGBoost and a Multi-Layer "
   "Perceptron (MLP), on one fixed day-based split, and we study:")
@@ -55,8 +57,8 @@ ul("how much tuning on a separate validation day helps on the test day,",
    "whether class weighting or oversampling helps with the strong class imbalance, and",
    "how fast and how large each model is.")
 p("In short, Logistic Regression is the best model in our study: it has the highest validation macro-F1 "
-  f"({FIN['LR_tuned']['val']['mean']:.3f}), the highest test macro-F1 ({FIN['LR_tuned']['test']['mean']:.3f}) and the "
-  f"highest leave-one-day-out mean ({R['lodo']['LR']['mean']:.3f}). All models, however, struggle on 10 January 2018, "
+  f"({f(FIN['LR_tuned']['val']['mean'])}), the highest test macro-F1 ({f(FIN['LR_tuned']['test']['mean'])}) and the "
+  f"highest leave-one-day-out mean ({f(R['lodo']['LR']['mean'])}). All models, however, struggle on 10 January 2018, "
   "the only occupied day in the validation split, where the room was dark while three people were present.")
 
 # ======================================================================= 2
@@ -64,7 +66,7 @@ h1("Dataset")
 h2("Dataset Analysis")
 p("We use the UCI Room Occupancy Estimation dataset [1, 2]. It contains 10,129 tabular samples recorded about every "
   "30 seconds (median interval 31 s) in one room between 22 December 2017 and 11 January 2018. The data has no images "
-  "and no missing values. Each sample has a date, a time, 16 numeric sensor features (Table 1) and the label "
+  "and no missing values. Each sample has a date, a time, 16 numeric sensor-derived features (Table 1) and the label "
   "`Room_Occupancy_Count`.")
 table("Sensor features in the dataset",
       ["Sensor type", "Features", "Unit / range"],
@@ -79,7 +81,7 @@ table("Class distribution of the whole dataset",
       ["Occupants", "Samples", "Share"],
       [["0", "8,228", "81.2%"], ["1", "459", "4.5%"], ["2", "748", "7.4%"], ["3", "694", "6.9%"]],
       align="crr", widths=[3, 3, 3])
-p("Two properties of the data shape the whole project:")
+p("Two observations shaped how we designed the experiments:")
 ul("**People are present on only three days.** Only 22 Dec 2017, 23 Dec 2017 and 10 Jan 2018 contain occupied "
    "samples; the other four days contain only an empty room. Class 1 appears only on 22 and 23 December.",
    "**Light, sound and CO2 change most with occupancy.** Mean S1_Light is 2.7 lux for an empty room and 113–136 lux "
@@ -93,7 +95,7 @@ fig("feature_by_class.png", "Distribution of six features per class (box = inter
 
 h2("Dataset Preprocessing")
 p("**Day-based split.** Readings taken 30 s apart are very similar, so a random split would put almost the same "
-  "sample in both training and test data and give optimistic scores. Following our TA's feedback, we split the data "
+  "sample in both training and test data and give optimistic scores. We therefore split the data "
   "**by calendar day**: validation days are separate from the test day, and **the same split is used for every model "
   "and experiment**. Because only three days are occupied, each split gets exactly one occupied day, plus empty days "
   "(Table 3, Figure 3). The code checks that no day appears in more than one split.")
@@ -213,16 +215,16 @@ table("Validation and test results (mean ± std over seeds 0–4; LR is determin
       ["Model", "Val macro-F1", "Test macro-F1", "Test acc.", "Train macro-F1"], rows,
       align="lrrrr", bold_rows=[0], midrule_before=None, widths=[5.4, 3, 3, 2, 2.6])
 fig("final_val_test.png", "Validation and test macro-F1 of the tuned models (error bars: std over seeds).", 0.8)
-p(f"Logistic Regression is the clear winner on validation ({FIN['LR_tuned']['val']['mean']:.3f}) and is therefore our "
-  f"selected model. It also reaches {FIN['LR_tuned']['test']['mean']:.3f} macro-F1 on the test day, with only four "
+p(f"Logistic Regression has the highest validation macro-F1 ({f(FIN['LR_tuned']['val']['mean'])}), so it is our "
+  f"selected model. It also reaches {f(FIN['LR_tuned']['test']['mean'])} macro-F1 on the test day, with only four "
   "errors out of 2,779 samples (Figure 5). Tuning raised the validation score of every model (by 0.045–0.075), but for "
   "the three non-linear models it **lowered** the test score: for example, Random Forest went from "
-  f"{FIN['RF_default']['test']['mean']:.3f} to {FIN['RF_tuned']['test']['mean']:.3f} and XGBoost from "
-  f"{FIN['XGB_default']['test']['mean']:.3f} to {FIN['XGB_tuned']['test']['mean']:.3f}. Both selected tree models use "
+  f"{f(FIN['RF_default']['test']['mean'])} to {f(FIN['RF_tuned']['test']['mean'])} and XGBoost from "
+  f"{f(FIN['XGB_default']['test']['mean'])} to {f(FIN['XGB_tuned']['test']['mean'])}. Both selected tree models use "
   "class-balanced weights, which help on the validation day but make them confuse two and three people on the test "
   "day (138 and 142 two-person samples predicted as three). With only one occupied validation day, the selection "
   "adapts to that particular day; this is the main limitation of the study.")
-p("The tree models and the MLP fit the training data almost perfectly (train macro-F1 0.97–1.00) and still lose a lot "
+p("The tree models and the MLP fit the training data very closely (train macro-F1 0.97–1.00) and still lose a lot "
   "on the validation day. Logistic Regression is less flexible, and this seems to help it transfer to new days.")
 fig("final_confusion_test.png", "Confusion matrices of the tuned models on the test day (23 Dec 2017, seed 0).", 1.0)
 
@@ -232,8 +234,8 @@ fig("final_confusion_val.png", "Confusion matrices of the tuned models on the va
 p("Figure 6 shows the same two error groups for all models. First, almost all three-person samples recorded between "
   "15:00 and 16:59 on 10 January are predicted as an empty room (181–184 of 201 for LR, RF and XGBoost). In this "
   "period the light sensors read at most 10 lux; in 77% of these samples at least one PIR sensor was active, and mean "
-  "CO2 was 386 ppm in the first hour, no higher than in an empty room. The MLP is the only model that recognises a "
-  "part of them as occupied (43 predicted as empty). Second, two-person samples recorded after 17:00 under normal "
+  "CO2 was 386 ppm in the first hour, no higher than in an empty room. The MLP recognises most "
+  "of them as occupied (only 43 predicted as empty, against 181–184 for the other models). Second, two-person samples recorded after 17:00 under normal "
   "light are often predicted as three people. Logistic Regression gets most of these right (84 of 93), which is the "
   "main reason for its higher validation score. Why the room was dark is not known from the data.")
 
@@ -243,11 +245,11 @@ rows = []
 for m in M:
     r = im[m]
     cw = r.get("class_weight")
-    rows.append([NAME[m], f"{r['none']['val']:.3f} / {r['none']['test']:.3f}",
-                 f"{cw['val']:.3f} / {cw['test']:.3f}" if cw else "–",
-                 f"{r['oversampling']['val']:.3f} / {r['oversampling']['test']:.3f}"])
+    rows.append([NAME[m], f"{f(r['none']['val'])} / {f(r['none']['test'])}",
+                 f"{f(cw['val'])} / {f(cw['test'])}" if cw else "–",
+                 f"{f(r['oversampling']['val'])} / {f(r['oversampling']['test'])}"])
 table("Class-imbalance handling for the selected configurations: validation / test macro-F1 (mean of seeds 0–2). "
-      "MLPClassifier does not support class weights.",
+      "MLPClassifier has no class_weight parameter; we did not try sample-weighted MLP training.",
       ["Model", "No re-weighting", "Class weights", "Oversampling"], rows, align="lrrr", widths=[4, 3.6, 3.6, 3.6])
 p("Re-weighting the classes helps the tree models on validation (Random Forest 0.394 → 0.449, XGBoost 0.402 → 0.502), "
   "which is why the tuning selected it, but it lowers their test scores. Oversampling is worse than no re-weighting "
@@ -259,31 +261,31 @@ h2("Sensor Ablation")
 fig("final_ablation.png", "Sensor ablation with the selected configurations: validation macro-F1 (mean of seeds "
     "0–2).", 0.62)
 p("Figure 7 shows which sensors are useful on the validation day. For Logistic Regression, light and temperature are "
-  "the most important groups: removing light lowers validation macro-F1 from 0.627 to 0.470 and removing temperature "
+  "the most important groups: removing light lowers validation macro-F1 from 0.627 to 0.471 and removing temperature "
   "to 0.548, while removing sound, CO2 or PIR changes little. For the tree models, removing CO2 helps (Random Forest "
-  "0.449 → 0.541, XGBoost 0.502 → 0.545), and models with only sound or only PIR score higher than the full models. "
-  "With temperature alone, LR, Random Forest and XGBoost predict an empty room for every sample (0.307). The MLP behaves differently: removing light helps it "
+  "0.449 → 0.541, XGBoost 0.502 → 0.546), and models with only sound or only PIR score higher than the full models. "
+  "With temperature alone, LR, Random Forest and XGBoost score only 0.308, about what a model that always predicts an empty room would get. The MLP behaves differently: removing light helps it "
   "(0.563) and removing CO2 hurts it (0.367). There is no sensor subset that helps every model, so we keep all sensors. "
   "These results come from a single occupied validation day and should be read as indications.")
 
 h2("Noise Robustness")
 fig("final_noise.png", "Macro-F1 under Gaussian noise added to the continuous features of the validation and test "
     "data (mean of seeds 0–2 and three noise draws).", 0.95)
-p("On the test day all models lose performance as the noise grows (Figure 8). Logistic Regression is the most robust "
-  "for small noise (0.994 at 0.1 and 0.941 at 0.25 training standard deviations) but drops fastest at high noise "
-  "(0.583 at 1.0), where the MLP keeps the highest score (0.692). On the validation day, noise slightly **improves** "
-  "the tree models and the MLP (Random Forest 0.449 → 0.534 at 1.0), probably because noise hides the very low light "
-  "values that make them predict an empty room. This again shows that the validation errors come from a shift in "
-  "the input rather than from random variation.")
+p("On the test day all models lose performance as the noise grows, apart from a negligible change for XGBoost at the "
+  "smallest level (Figure 8). Logistic Regression keeps the highest score for small noise (0.994 at 0.1 and 0.941 at 0.25 training standard deviations) but drops fastest at high noise "
+  "(0.583 at 1.0), where the MLP keeps the highest score (0.692). On the validation day, noise **improves** "
+  "Random Forest and the MLP (Random Forest 0.449 → 0.534 at 1.0), and XGBoost up to moderate noise. One possible "
+  "explanation is that the noise blurs the very low light values that make the models predict an empty room; we did "
+  "not test this directly, for example by adding noise to the light sensors only.")
 
 h2("Missing Sensors and Imputation")
 fig("final_missing.png", "Test macro-F1 when one sensor group is missing (mean of seeds 0–2). Dashed line: no sensor "
     "missing.", 1.0)
 p("Losing the light sensors is by far the most harmful case (Figure 9). With mean imputation every light reading "
   "becomes the training mean, which looks like a weakly lit room, and test macro-F1 falls to 0.22–0.26 for LR, RF and "
-  "XGBoost. The kNN imputer, which estimates the light values from the other sensors, recovers 0.69–0.72, and is "
-  "also better than retraining without light (0.64–0.68). Missing CO2 also hurts Logistic Regression with mean "
-  "imputation (0.808), but kNN imputation brings it back to 0.986. Missing temperature, sound or PIR changes little. "
+  "XGBoost; the MLP is less affected (0.593). The kNN imputer, which estimates the light values from the other "
+  "sensors, recovers 0.69–0.70 for these three models (0.715 for the MLP), and is also better than retraining without light (0.64–0.68). Missing CO2 also hurts Logistic Regression with mean "
+  "imputation (0.808), but kNN imputation brings it back to 0.986. Missing temperature, sound or PIR changes the test score less. "
   "kNN imputation is the best or close to the best strategy in most cases on the test day, while mean imputation is "
   "risky for sensors with a large range such as light.")
 
@@ -293,17 +295,17 @@ table("Efficiency of the selected models (training on 5,305 samples; inference a
       ["Model", "Training time (s)", "Inference (µs/sample)", "Model size (KB)", "Val macro-F1"],
       [[NAME[m], f(ef[m]["train_s"], 2), f(ef[m]["inference_us_per_sample"], 1), f(ef[m]["size_kb"], 1),
         f(FIN[f"{m}_tuned"]["val"]["mean"])] for m in M], align="lrrrr", widths=[4, 2.8, 3.2, 2.8, 2.4])
-p("All models are fast enough for real-time use, since the sensors produce one reading every 30 s. Logistic "
+p("Measured on a laptop CPU, all models need far less time than the 30 s between two readings. Logistic "
   "Regression is also the fastest (about 0.5 µs per sample) and the smallest model (2 KB), while the Random Forest is "
-  "about 20 times slower and more than 300 times larger. For an embedded building controller, Logistic Regression would be the "
-  "most practical choice.")
+  "about 20 times slower and more than 300 times larger. This suggests that Logistic Regression would be the most practical "
+  "choice for a small building controller, although we did not test it on such a device.")
 
 h2("Leave-One-Day-Out Check")
 fig("final_lodo.png", "Leave-one-day-out macro-F1 of the selected configurations (diagnostic only).", 0.7)
 lo = R["lodo"]
-p(f"The leave-one-day-out check confirms the ranking (Figure 10): Logistic Regression has the highest mean "
-  f"({lo['LR']['mean']:.3f}), followed by the MLP ({lo['MLP']['mean']:.3f}), Random Forest ({lo['RF']['mean']:.3f}) and "
-  f"XGBoost ({lo['XGB']['mean']:.3f}). For every model, 10 January is the hardest held-out day (0.52–0.59), while "
+p(f"The leave-one-day-out check gives the same ranking as the test day (Figure 10): Logistic Regression has the highest mean "
+  f"({f(lo['LR']['mean'])}), followed by the MLP ({f(lo['MLP']['mean'])}), Random Forest ({f(lo['RF']['mean'])}) and "
+  f"XGBoost ({f(lo['XGB']['mean'])}). For every model, 10 January is the hardest held-out day (0.52–0.59), while "
   "22 and 23 December reach 0.77–0.94. The 74% reported in our proposal was this kind of three-day average for a "
   "Random Forest; the fixed test day (23 December) is one of the easier days, which explains why test scores are "
   "much higher than validation scores.")
@@ -317,12 +319,13 @@ p("**Can we estimate room occupancy from environmental sensors on a new day?** O
 p("**What we learned about the methods:**")
 ul("The simplest model generalised best. Logistic Regression was the best model on validation, test and the "
    "leave-one-day-out check, and it is also the fastest and smallest. The flexible models fit the training days "
-   "perfectly but transferred worse.",
+   "very closely (train macro-F1 0.97–1.00) but transferred worse.",
    "With only one occupied validation day, tuning can adapt to that day: it improved every model on validation but "
    "lowered the test score of the three non-linear models. Evaluating on more than one day is necessary to trust a "
    "result.",
    "A random split hides this problem completely (0.990 macro-F1 for Random Forest in our progress report).",
-   "Light is the most important and the most fragile sensor. When it is missing, imputing it from the other sensors "
+   "Light is the most important sensor for Logistic Regression, and losing it is the most harmful failure on "
+   "the test day. When it is missing, imputing it from the other sensors "
    "with kNN is much better than mean imputation.",
    "Class weighting and oversampling do not solve errors caused by a shift in the input.")
 p("**Future directions.** More occupied days, ideally with different lighting, would allow a more reliable "
@@ -340,7 +343,7 @@ rows = []
 for m in M:
     for r in R["tuning"][m]["top"][:3]:
         rows.append([NAME[m], re.sub(r"\b(cw|n|h|lr|depth|leaf)=", lambda k: {"cw": "class weight=", "n": "trees=", "h": "hidden=", "lr": "learning rate=", "depth": "max depth=", "leaf": "min leaf="}[k.group(1)], r["params"]).replace("None", "none"),
-                     f"{r['val_macro_f1']:.3f}", f"{r['val_std']:.3f}"])
+                     f"{f(r['val_macro_f1'])}", f"{f(r['val_std'])}"])
 table("The three best configurations of each model on validation macro-F1 (mean and std over seeds 0–2)",
       ["Model", "Configuration", "Val macro-F1", "Std"], rows, align="lXrr", widths=[3.4, 8.2, 2.2, 1.4])
 
