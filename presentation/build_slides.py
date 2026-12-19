@@ -37,7 +37,7 @@ d.image(FIG / "timeseries_2017-12-22.png", 480, 450, w=440, h=380)
 d.slide("Day-Based Split")
 d.bullets(["Consecutive readings are almost identical",
            "  random split → near-identical readings in train and test → 0.990 (too optimistic)",
-           "Split by <b>calendar day</b>, same split for every model and experiment",
+           "Split by <b>calendar day</b>, same split for all main experiments",
            "  Train: 22, 24–26 Dec · Validation: 10–11 Jan · Test: 23 Dec",
            "Each split has exactly one occupied day",
            "Class 1 exists only in December → validation scored on classes 0, 2, 3"], 40, 440, 520, size=18)
@@ -48,7 +48,7 @@ d.slide("Evaluation Protocol")
 d.bullets(["<b>Macro-F1</b>: average F1 of the classes, each class counts equally",
            "All choices (hyperparameters, imbalance handling, sensors) on <b>validation only</b>",
            "Selected models are scored on the <b>same test day</b>; robustness tests also use it",
-           "Models with randomness: 5 seeds, mean ± std",
+           "Models with randomness: 5 seeds for the final comparison, 3 for tuning and robustness",
            "Leave-one-day-out: each occupied day held out in turn → diagnostic only",
            "Robustness: Gaussian noise, missing sensor groups (mean / kNN imputation, retraining)"], 50, 430, 860, size=21)
 
@@ -69,7 +69,7 @@ d.bullets(["Grid search on the training days, scored on 10–11 January (mean of
            "Selected configurations:",
            "  LR: C = 10 (weaker regularisation)",
            "  RF: 100 trees, no depth limit, balanced class weights",
-           "  XGBoost: 100 trees, depth 6, learning rate 0.05, balanced",
+           "  XGBoost: 100 boosting rounds, depth 6, learning rate 0.05, balanced",
            "  MLP: one hidden layer with 16 units, alpha = 0.01",
            "Tuned vs. default (5 seeds): validation macro-F1 +0.045 to +0.075"], 50, 430, 860, size=20)
 
@@ -130,7 +130,7 @@ lo = R["lodo"]
 d.bullets([f"Mean over 3 days: LR {lo['LR']['mean']:.3f}, MLP {lo['MLP']['mean']:.3f}, "
            f"RF {lo['RF']['mean']:.3f}, XGB {lo['XGB']['mean']:.3f}",
            "10 Jan is the hardest day for every model",
-           "Our proposal's 74% = this average for RF",
+           "Proposal's 74%: same check, earlier RF setup (0.738)",
            f"LR: {ef['LR']['inference_us_per_sample']:.1f} µs per sample, {ef['LR']['size_kb']:.0f} KB",
            f"RF: {ef['RF']['inference_us_per_sample']:.0f} µs, {ef['RF']['size_kb']:.0f} KB"], 520, 430, 410, size=17)
 

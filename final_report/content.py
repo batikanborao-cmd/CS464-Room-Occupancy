@@ -97,7 +97,7 @@ h2("Dataset Preprocessing")
 p("**Day-based split.** Readings taken 30 s apart are very similar, so a random split would put almost the same "
   "sample in both training and test data and give optimistic scores. We therefore split the data "
   "**by calendar day**: validation days are separate from the test day, and **the same split is used for every model "
-  "and experiment**. Because only three days are occupied, each split gets exactly one occupied day, plus empty days "
+  "and every main experiment** (only the leave-one-day-out check in Section 5 uses other splits). Because only three days are occupied, each split gets exactly one occupied day, plus empty days "
   "(Table 3, Figure 3). The code checks that no day appears in more than one split.")
 table("Fixed day-based split and samples per class",
       ["Split", "Days", "0", "1", "2", "3", "Total"],
@@ -121,8 +121,8 @@ p("**A key insight.** On 10 January, the only occupied validation day, the room 
 h1("Coding Environment")
 p("All code is written in Python 3.12 and runs on a laptop CPU; no GPU is needed because every model trains in "
   "under a second. The tools are listed in Table 4. The code is organised into separate scripts for data loading and "
-  "splitting, dataset analysis, the progress-report baselines, the final experiments and the figures, so every "
-  "number in this report can be reproduced by running them in order.")
+  "splitting, dataset analysis, the progress-report baselines, the final experiments and the figures, which are "
+  "run in this order to produce the results and figures.")
 table("Tools and libraries",
       ["Tool", "Use"],
       [["pandas, NumPy", "Loading the CSV, time stamps, split construction, statistics"],
@@ -152,10 +152,11 @@ p("A Random Forest [3] is an ensemble of decision trees. Each tree is trained on
   "more costly.")
 
 h2("XGBoost")
-p("XGBoost [6] also builds an ensemble of trees, but sequentially: each new tree is fitted to the errors (gradients of "
+p("XGBoost [6] also builds an ensemble of trees, but sequentially in boosting rounds (with four classes, each round "
+  "adds one tree per class): each new tree is fitted to the errors (gradients of "
   "the loss) of the trees before it, and its contribution is scaled by the learning rate. We use shallow to medium "
   "trees, row and column subsampling of 0.8, and optional class-balanced sample weights. A smaller learning rate with "
-  "more trees usually generalises better; deeper trees can model feature interactions but also overfit faster.")
+  "more rounds usually generalises better; deeper trees can model feature interactions but also overfit faster.")
 
 h2("Multi-Layer Perceptron")
 p("The MLP is a feed-forward neural network with ReLU hidden units and a softmax output, trained with the Adam "
@@ -168,8 +169,8 @@ table("Tuning grids and the configuration selected on validation macro-F1",
       [["LR", "C = {0.01, 0.1, 1, 10, 100}; class weight = {none, balanced}", "C = 10, no class weight"],
        ["RF", "trees = {100, 300}; max depth = {none, 4, 8}; min leaf = {1, 10, 50}; class weight = {none, balanced}",
         "100 trees, no depth limit, min leaf 1, balanced"],
-       ["XGBoost", "trees = {100, 300}; max depth = {2, 4, 6}; learning rate = {0.05, 0.3}; class weight = {none, "
-        "balanced}", "100 trees, depth 6, learning rate 0.05, balanced"],
+       ["XGBoost", "boosting rounds = {100, 300}; max depth = {2, 4, 6}; learning rate = {0.05, 0.3}; class weight = {none, "
+        "balanced}", "100 rounds, depth 6, learning rate 0.05, balanced"],
        ["MLP", "hidden layers = {(16), (64), (64, 32)}; alpha = {0.0001, 0.01, 1}", "one hidden layer of 16, "
         "alpha = 0.01"]], align="lXl", widths=[1.9, 8.2, 5.1])
 
@@ -184,7 +185,10 @@ ol("**Hyperparameter tuning.** For each model we train every configuration of th
    "days and score it on the validation days (mean of seeds 0–2). The configuration with the highest validation "
    "macro-F1 is selected. The test day plays no role in this choice.",
    "**Final comparison.** The selected configuration of each model is trained with seeds 0–4 and evaluated on the "
-   "test day. For reference, we also report the scikit-learn/XGBoost default configurations.",
+   "test day. For reference, we also report a default configuration of each model, which uses the library default "
+   "values for the tuned hyperparameters (LR: C = 1; RF: 100 trees; XGBoost: 100 rounds, depth 6, learning rate 0.3; "
+   "MLP: 100 hidden units, alpha = 0.0001) and keeps the fixed settings of Section 4 (for example XGBoost subsampling "
+   "0.8 and MLP early stopping).",
    "**Class imbalance.** For each selected model we compare no re-weighting, class-balanced weights and random "
    "oversampling of the minority classes in the training data.",
    "**Sensor ablation.** We retrain each selected model with one sensor type removed and with only one sensor type, "
@@ -198,8 +202,8 @@ ol("**Hyperparameter tuning.** For each model we train every configuration of th
    "**Efficiency.** We measure training time, inference time per sample and the size of the stored model.",
    "**Leave-one-day-out check.** Each occupied day is held out in turn and the selected model is trained on all "
    "other days. Every run uses the validation or test day for training, so this is a diagnostic only.")
-p("The test day was also used in the progress report, and the robustness experiments (5–6) report test scores for "
-  "the already selected models. No model, hyperparameter or sensor subset was chosen using the test day.")
+p("The test day was also used in the progress report, and the class-imbalance and robustness experiments (3, 5, 6) "
+  "report test scores for the already selected models. No model, hyperparameter or sensor subset was chosen using the test day.")
 
 # ======================================================================= 6
 h1("Results & Discussion")
@@ -314,8 +318,10 @@ p(f"The leave-one-day-out check gives the same ranking as the test day (Figure 1
 h1("Conclusions")
 p("**Can we estimate room occupancy from environmental sensors on a new day?** On a day that resembles the training "
   "days, yes: the selected Logistic Regression reaches 0.997 macro-F1 on 23 December. On a day with a different "
-  "light pattern, performance drops sharply for all four models (validation macro-F1 0.45–0.63), mainly because "
-  "three people in a dark room look like an empty room to models that rely on light.")
+  "light pattern, performance drops sharply for all four models (validation macro-F1 0.45–0.63). For Logistic Regression, "
+  "Random Forest and XGBoost the main reason is that three people in a dark room look like an empty room; the MLP "
+  "recognises most of these samples but often confuses two and three people. Validation and test scores are also "
+  "computed over different class sets (0/2/3 and 0/1/2/3), so they are not directly comparable.")
 p("**What we learned about the methods:**")
 ul("The simplest model generalised best. Logistic Regression was the best model on validation, test and the "
    "leave-one-day-out check, and it is also the fastest and smallest. The flexible models fit the training days "
@@ -342,7 +348,7 @@ h1("Appendix: Top Configurations in Hyperparameter Tuning")
 rows = []
 for m in M:
     for r in R["tuning"][m]["top"][:3]:
-        rows.append([NAME[m], re.sub(r"\b(cw|n|h|lr|depth|leaf)=", lambda k: {"cw": "class weight=", "n": "trees=", "h": "hidden=", "lr": "learning rate=", "depth": "max depth=", "leaf": "min leaf="}[k.group(1)], r["params"]).replace("None", "none"),
+        rows.append([NAME[m], re.sub(r"\b(cw|n|h|lr|depth|leaf)=", lambda k: {"cw": "class weight=", "n": "rounds=" if m == "XGB" else "trees=", "h": "hidden=", "lr": "learning rate=", "depth": "max depth=", "leaf": "min leaf="}[k.group(1)], r["params"]).replace("None", "none"),
                      f"{f(r['val_macro_f1'])}", f"{f(r['val_std'])}"])
 table("The three best configurations of each model on validation macro-F1 (mean and std over seeds 0–2)",
       ["Model", "Configuration", "Val macro-F1", "Std"], rows, align="lXrr", widths=[3.4, 8.2, 2.2, 1.4])

@@ -97,7 +97,7 @@ Two observations shaped how we designed the experiments:
 \end{figure}
 
 \subsection{Dataset Preprocessing}
-\textbf{Day-based split.} Readings taken 30 s apart are very similar, so a random split would put almost the same sample in both training and test data and give optimistic scores. We therefore split the data \textbf{by calendar day}: validation days are separate from the test day, and \textbf{the same split is used for every model and experiment}. Because only three days are occupied, each split gets exactly one occupied day, plus empty days (Table 3, Figure 3). The code checks that no day appears in more than one split.
+\textbf{Day-based split.} Readings taken 30 s apart are very similar, so a random split would put almost the same sample in both training and test data and give optimistic scores. We therefore split the data \textbf{by calendar day}: validation days are separate from the test day, and \textbf{the same split is used for every model and every main experiment} (only the leave-one-day-out check in Section 5 uses other splits). Because only three days are occupied, each split gets exactly one occupied day, plus empty days (Table 3, Figure 3). The code checks that no day appears in more than one split.
 
 \begin{table}[H]
 \centering
@@ -126,7 +126,7 @@ Class 1 exists on only two days, so it cannot appear in all three splits; the va
 \textbf{A key insight.} On 10 January, the only occupied validation day, the room was dark between 15:00 and 16:59 although three people were present: all three-person samples that the Random Forest baseline misclassified as empty have S1\_Light of at most 10 lux, while three-person training samples have a mean of 153 lux. This shift between days explains most validation errors in Section 6.
 
 \section{Coding Environment}
-All code is written in Python 3.12 and runs on a laptop CPU; no GPU is needed because every model trains in under a second. The tools are listed in Table 4. The code is organised into separate scripts for data loading and splitting, dataset analysis, the progress-report baselines, the final experiments and the figures, so every number in this report can be reproduced by running them in order.
+All code is written in Python 3.12 and runs on a laptop CPU; no GPU is needed because every model trains in under a second. The tools are listed in Table 4. The code is organised into separate scripts for data loading and splitting, dataset analysis, the progress-report baselines, the final experiments and the figures, which are run in this order to produce the results and figures.
 
 \begin{table}[H]
 \centering
@@ -154,7 +154,7 @@ Multinomial Logistic Regression computes one linear score per class from the sta
 A Random Forest [3] is an ensemble of decision trees. Each tree is trained on a bootstrap sample of the training data, and at each split it looks at only a random subset of the features ($\sqrt{16}$ = 4) and picks the threshold that reduces Gini impurity, 1 $-$ $\sum$ $p_k^2$, the most. The class probabilities of all trees are averaged. Because the trees see different data, their errors are less correlated and the average is more stable than a single deep tree. Deeper trees and smaller leaves fit the training days more closely; class weights make errors on the rare classes more costly.
 
 \subsection{XGBoost}
-XGBoost [6] also builds an ensemble of trees, but sequentially: each new tree is fitted to the errors (gradients of the loss) of the trees before it, and its contribution is scaled by the learning rate. We use shallow to medium trees, row and column subsampling of 0.8, and optional class-balanced sample weights. A smaller learning rate with more trees usually generalises better; deeper trees can model feature interactions but also overfit faster.
+XGBoost [6] also builds an ensemble of trees, but sequentially in boosting rounds (with four classes, each round adds one tree per class): each new tree is fitted to the errors (gradients of the loss) of the trees before it, and its contribution is scaled by the learning rate. We use shallow to medium trees, row and column subsampling of 0.8, and optional class-balanced sample weights. A smaller learning rate with more rounds usually generalises better; deeper trees can model feature interactions but also overfit faster.
 
 \subsection{Multi-Layer Perceptron}
 The MLP is a feed-forward neural network with ReLU hidden units and a softmax output, trained with the Adam optimiser on the cross-entropy loss. We use scikit-learn's \texttt{MLPClassifier} with standardised inputs, early stopping on 10\% of the training data and up to 300 epochs. The number and size of the hidden layers control the capacity of the network, and the L2 penalty alpha limits the size of the weights.
@@ -167,7 +167,7 @@ The MLP is a feed-forward neural network with ReLU hidden units and a softmax ou
 \midrule
 LR & C = \{0.01, 0.1, 1, 10, 100\}; class weight = \{none, balanced\} & C = 10, no class weight \\
 RF & trees = \{100, 300\}; max depth = \{none, 4, 8\}; min leaf = \{1, 10, 50\}; class weight = \{none, balanced\} & 100 trees, no depth limit, min leaf 1, balanced \\
-XGBoost & trees = \{100, 300\}; max depth = \{2, 4, 6\}; learning rate = \{0.05, 0.3\}; class weight = \{none, balanced\} & 100 trees, depth 6, learning rate 0.05, balanced \\
+XGBoost & boosting rounds = \{100, 300\}; max depth = \{2, 4, 6\}; learning rate = \{0.05, 0.3\}; class weight = \{none, balanced\} & 100 rounds, depth 6, learning rate 0.05, balanced \\
 MLP & hidden layers = \{(16), (64), (64, 32)\}; alpha = \{0.0001, 0.01, 1\} & one hidden layer of 16, alpha = 0.01 \\
 \bottomrule
 \end{tabularx}
@@ -181,7 +181,7 @@ The experiments and their goals are:
 
 \begin{enumerate}
   \item \textbf{Hyperparameter tuning.} For each model we train every configuration of the grid in Table 5 on the training days and score it on the validation days (mean of seeds 0--2). The configuration with the highest validation macro-F1 is selected. The test day plays no role in this choice.
-  \item \textbf{Final comparison.} The selected configuration of each model is trained with seeds 0--4 and evaluated on the test day. For reference, we also report the scikit-learn/XGBoost default configurations.
+  \item \textbf{Final comparison.} The selected configuration of each model is trained with seeds 0--4 and evaluated on the test day. For reference, we also report a default configuration of each model, which uses the library default values for the tuned hyperparameters (LR: C = 1; RF: 100 trees; XGBoost: 100 rounds, depth 6, learning rate 0.3; MLP: 100 hidden units, alpha = 0.0001) and keeps the fixed settings of Section 4 (for example XGBoost subsampling 0.8 and MLP early stopping).
   \item \textbf{Class imbalance.} For each selected model we compare no re-weighting, class-balanced weights and random oversampling of the minority classes in the training data.
   \item \textbf{Sensor ablation.} We retrain each selected model with one sensor type removed and with only one sensor type, and score it on validation only.
   \item \textbf{Noise robustness.} We add Gaussian noise to every continuous feature of the validation and test data, with a standard deviation of 0, 0.1, 0.25, 0.5 or 1 times the training standard deviation of that feature (three noise draws per level). The binary PIR features are left unchanged.
@@ -190,7 +190,7 @@ The experiments and their goals are:
   \item \textbf{Leave-one-day-out check.} Each occupied day is held out in turn and the selected model is trained on all other days. Every run uses the validation or test day for training, so this is a diagnostic only.
 \end{enumerate}
 
-The test day was also used in the progress report, and the robustness experiments (5--6) report test scores for the already selected models. No model, hyperparameter or sensor subset was chosen using the test day.
+The test day was also used in the progress report, and the class-imbalance and robustness experiments (3, 5, 6) report test scores for the already selected models. No model, hyperparameter or sensor subset was chosen using the test day.
 
 \section{Results \& Discussion}
 \subsection{Hyperparameter Tuning and Final Comparison}
@@ -311,7 +311,7 @@ Measured on a laptop CPU, all models need far less time than the 30 s between tw
 The leave-one-day-out check gives the same ranking as the test day (Figure 10): Logistic Regression has the highest mean (0.806), followed by the MLP (0.741), Random Forest (0.736) and XGBoost (0.692). For every model, 10 January is the hardest held-out day (0.52--0.59), while 22 and 23 December reach 0.77--0.94. The 74\% reported in our proposal was this kind of three-day average for a Random Forest; the fixed test day (23 December) is one of the easier days, which explains why test scores are much higher than validation scores.
 
 \section{Conclusions}
-\textbf{Can we estimate room occupancy from environmental sensors on a new day?} On a day that resembles the training days, yes: the selected Logistic Regression reaches 0.997 macro-F1 on 23 December. On a day with a different light pattern, performance drops sharply for all four models (validation macro-F1 0.45--0.63), mainly because three people in a dark room look like an empty room to models that rely on light.
+\textbf{Can we estimate room occupancy from environmental sensors on a new day?} On a day that resembles the training days, yes: the selected Logistic Regression reaches 0.997 macro-F1 on 23 December. On a day with a different light pattern, performance drops sharply for all four models (validation macro-F1 0.45--0.63). For Logistic Regression, Random Forest and XGBoost the main reason is that three people in a dark room look like an empty room; the MLP recognises most of these samples but often confuses two and three people. Validation and test scores are also computed over different class sets (0/2/3 and 0/1/2/3), so they are not directly comparable.
 
 \textbf{What we learned about the methods:}
 
@@ -341,9 +341,9 @@ Logistic Regression & C=1, class weight=balanced & 0.607 & 0.000 \\
 Random Forest & trees=100, max depth=none, min leaf=1, class weight=balanced & 0.449 & 0.024 \\
 Random Forest & trees=100, max depth=8, min leaf=1, class weight=none & 0.446 & 0.071 \\
 Random Forest & trees=100, max depth=4, min leaf=1, class weight=balanced & 0.430 & 0.022 \\
-XGBoost & trees=100, max depth=6, learning rate=0.05, class weight=balanced & 0.502 & 0.042 \\
-XGBoost & trees=100, max depth=2, learning rate=0.05, class weight=balanced & 0.470 & 0.020 \\
-XGBoost & trees=100, max depth=6, learning rate=0.3, class weight=balanced & 0.470 & 0.032 \\
+XGBoost & rounds=100, max depth=6, learning rate=0.05, class weight=balanced & 0.502 & 0.042 \\
+XGBoost & rounds=100, max depth=2, learning rate=0.05, class weight=balanced & 0.470 & 0.020 \\
+XGBoost & rounds=100, max depth=6, learning rate=0.3, class weight=balanced & 0.470 & 0.032 \\
 MLP & hidden=(16,), alpha=0.01, class weight=none & 0.521 & 0.045 \\
 MLP & hidden=(16,), alpha=0.0001, class weight=none & 0.520 & 0.045 \\
 MLP & hidden=(16,), alpha=1.0, class weight=none & 0.493 & 0.047 \\

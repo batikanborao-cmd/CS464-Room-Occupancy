@@ -25,7 +25,7 @@ SCRIPT = [
          "We used the UCI Room Occupancy Estimation dataset: about ten thousand readings, one every thirty seconds, "
          "over seven days. Eighty-one percent of the readings come from an empty room, so accuracy alone would be "
          "misleading, and macro-F1 is our main metric. People are present on only three days: the twenty-second and "
-         "twenty-third of December, and the tenth of January. This raises an important question: how do we split the data? Ali will explain."),
+         "twenty-third of December, and the tenth of January. With only three occupied days, splitting the data needed care. Ali will explain how we did it."),
         ("15 · Conclusions (at the end)",
          "So, can we estimate occupancy on a new day? On a day that looks like the training days, Logistic "
          "Regression reaches 0.997. On a new day with different light, all models fall to between 0.45 and 0.63. The "
@@ -38,8 +38,8 @@ SCRIPT = [
         ("4 · Day-Based Split",
          "Readings are only thirty seconds apart, so neighbouring readings are almost identical. With a random "
          "split, nearly the same moment ends up in both training and test data, and Random Forest reached 0.990, "
-         "which is far too optimistic. So we split the data by calendar day, and we used the same split for every "
-         "model and experiment. Four December days are for training, the tenth and eleventh of January for "
+         "which is far too optimistic. So we split the data by calendar day, and we used the same split for all main "
+         "experiments. Four December days are for training, the tenth and eleventh of January for "
          "validation, and the twenty-third of December is the test day. Each split gets exactly one occupied day. "
          "The one-person class occurs only in December, so on validation we compute macro-F1 over zero, two and "
          "three people."),
@@ -47,13 +47,13 @@ SCRIPT = [
          "Macro-F1 is the average of the per-class F1 scores, so the rare classes count as much as the empty room. "
          "Every choice, such as hyperparameters, class weighting and sensor subsets, was made on the validation "
          "days only. The selected models were then scored on the test day, and we used the same test day again to "
-         "measure robustness, but never to choose a model. For models with randomness, we report the average over "
-         "five seeds. We also held out each occupied day in turn, only as a diagnostic. Next, Batıkan presents the "
+         "measure robustness, but never to choose a model. For models with randomness, the final comparison "
+         "averages five seeds. We also held out each occupied day in turn, only as a diagnostic. Next, Batıkan presents the "
          "four models."),
     ]),
     ("3", "Batıkan Bora Özüer", "Slaytlar 6 ve 7", [
         ("6 · Models",
-         "We chose four models that draw decision boundaries in different ways. Logistic Regression is linear. It "
+         "We compared a linear model, two tree ensembles and a neural network. Logistic Regression is linear. It "
          "computes one score per class from the standardised sensor values and turns these scores into "
          "probabilities with softmax. The parameter C controls regularisation: a small C keeps the model simple. "
          "Random Forest trains many deep decision trees, each on a bootstrap sample and with a random subset of "
@@ -62,11 +62,11 @@ SCRIPT = [
          "with ReLU units, trained with Adam and early stopping."),
         ("7 · Hyperparameter Tuning",
          "For each model we ran a grid search. Every configuration was trained on the training days and scored on "
-         "the validation days, averaged over three seeds. Logistic Regression chose C equal to ten, so weaker "
-         "regularisation. Random Forest chose one hundred trees with no depth limit and balanced class weights. "
-         "XGBoost chose one hundred trees of depth six and a small learning rate, also with balanced weights. The "
-         "MLP chose one hidden layer of sixteen units with alpha 0.01. Compared with the default settings, tuning "
-         "raised the validation score of every model. But did it also help on the test day? Merve will show you."),
+         "the validation days, averaged over three seeds. For Logistic Regression, C equal to ten gave the best "
+         "score, so weaker regularisation. Our best Random Forest used one hundred trees, no depth limit and balanced "
+         "class weights. For XGBoost, one hundred boosting rounds of depth six with a small learning rate worked best, "
+         "also with balanced weights. The best MLP had one hidden layer of sixteen units, with alpha 0.01. Compared with the default settings, tuning "
+         "raised the validation score of every model. Merve will explain what happened on the test day."),
     ]),
     ("4", "Merve Topuz", "Slaytlar 8, 9 ve 10", [
         ("8 · Main Result",
