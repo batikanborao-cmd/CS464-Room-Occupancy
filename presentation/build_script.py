@@ -104,7 +104,7 @@ SCRIPT = [
         ("14 · Leave-One-Day-Out and Efficiency",
          "Finally, we held out each occupied day in turn. Logistic Regression has the highest average, 0.806, and the "
          "tenth of January is the hardest day for every model. Logistic Regression is also the fastest and smallest model, while Random Forest "
-         "is about twenty times slower. Turan will now conclude."),
+         "is many times slower and much larger. Turan will now conclude."),
     ]),
 ]
 

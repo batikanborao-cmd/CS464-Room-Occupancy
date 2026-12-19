@@ -299,7 +299,7 @@ MLP & 0.40 & 0.7 & 17.5 & 0.492 \\
 \caption{Efficiency of the selected models (training on 5,305 samples; inference averaged over the test day)}
 \end{table}
 
-Measured on a laptop CPU, all models need far less time than the 30 s between two readings. Logistic Regression is also the fastest (about 0.5 \textmu{}s per sample) and the smallest model (2 KB), while the Random Forest is about 20 times slower and more than 300 times larger. This suggests that Logistic Regression would be the most practical choice for a small building controller, although we did not test it on such a device.
+Measured on a laptop CPU, all models need far less time than the 30 s between two readings. Logistic Regression is also the fastest (about 0.3 \textmu{}s per sample) and the smallest model (2 KB), while the Random Forest is about 35 times slower and more than 300 times larger. Timings vary slightly between runs. This suggests that Logistic Regression would be the most practical choice for a small building controller, although we did not test it on such a device.
 
 \subsection{Leave-One-Day-Out Check}
 \begin{figure}[H]

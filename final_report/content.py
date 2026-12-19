@@ -309,8 +309,10 @@ table("Efficiency of the selected models (training on 5,305 samples; inference a
       [[NAME[m], f(ef[m]["train_s"], 2), f(ef[m]["inference_us_per_sample"], 1), f(ef[m]["size_kb"], 1),
         f(FIN[f"{m}_tuned"]["val"]["mean"])] for m in M], align="lrrrr", widths=[4, 2.8, 3.2, 2.8, 2.4])
 p("Measured on a laptop CPU, all models need far less time than the 30 s between two readings. Logistic "
-  "Regression is also the fastest (about 0.5 µs per sample) and the smallest model (2 KB), while the Random Forest is "
-  "about 20 times slower and more than 300 times larger. This suggests that Logistic Regression would be the most practical "
+  f"Regression is also the fastest (about {f(ef['LR']['inference_us_per_sample'], 1)} µs per sample) and the smallest "
+  f"model (2 KB), while the Random Forest is about "
+  f"{round(ef['RF']['inference_us_per_sample'] / ef['LR']['inference_us_per_sample'] / 5) * 5} times slower and more "
+  "than 300 times larger. Timings vary slightly between runs. This suggests that Logistic Regression would be the most practical "
   "choice for a small building controller, although we did not test it on such a device.")
 
 h2("Leave-One-Day-Out Check")
