@@ -19,6 +19,11 @@ FIG = HERE / "figures"
 sys.path.insert(0, str(HERE))
 from content import AUTHORS, C, DATE, REFS, TITLE  # noqa: E402
 
+def short_caption(cap):
+    """First part of a caption, for the lists of figures and tables."""
+    return re.split(r"\. | \(|: ", cap)[0].rstrip(".")
+
+
 # ---------------------------------------------------------------- LaTeX output
 def tex_escape(s):
     rep = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_",
@@ -58,7 +63,7 @@ def build_tex():
          r"\author{" + r" \\ ".join(f"{n} {i}" for n, i in AUTHORS) + "}",
          r"\date{" + DATE + "}", "", r"\begin{document}", r"\maketitle", r"\thispagestyle{empty}",
          r"\begin{center}\includegraphics[width=0.6\textwidth]{bilkent_logo.png}\end{center}",
-         r"\newpage", r"\setcounter{page}{1}", r"\tableofcontents", r"\newpage", ""]
+         r"\newpage", r"\setcounter{page}{1}", r"\tableofcontents", r"\newpage", r"\listoffigures", r"\listoftables", r"\newpage", ""]
     for item in C:
         kind = item[0]
         if kind == "h1":
@@ -86,11 +91,11 @@ def build_tex():
                 if r_i in bold:
                     cells = [r"\textbf{%s}" % c if c else c for c in cells]
                 L.append(" & ".join(cells) + r" \\")
-            L += [r"\bottomrule", r"\end{%s}" % tabenv, r"\caption{%s}" % tex_inline(cap), r"\end{table}", ""]
+            L += [r"\bottomrule", r"\end{%s}" % tabenv, r"\caption[%s]{%s}" % (tex_inline(short_caption(cap)), tex_inline(cap)), r"\end{table}", ""]
         elif kind == "fig":
             _, f, cap, w = item
             L += [r"\begin{figure}[H]", r"\centering", r"\includegraphics[width=%.2f\textwidth]{%s}" % (w, f),
-                  r"\caption{%s}" % tex_inline(cap), r"\end{figure}", ""]
+                  r"\caption[%s]{%s}" % (tex_inline(short_caption(cap)), tex_inline(cap)), r"\end{figure}", ""]
     L += [r"\begin{thebibliography}{9}"]
     L += [r"\bibitem{r%d} %s" % (i + 1, tex_inline(r)) for i, r in enumerate(REFS)]
     L += [r"\end{thebibliography}", r"\end{document}", ""]
@@ -127,6 +132,24 @@ def rl_inline(s):
     return s
 
 
+class CaptionList(TableOfContents):
+    """List of figures or tables: collects only its own kind of entry."""
+
+    def __init__(self, kind, **kw):
+        super().__init__(**kw)
+        self.kind = kind
+
+    def notify(self, kind, stuff):
+        if kind == self.kind:
+            self.addEntry(*stuff)
+
+
+def caption(label, n, cap):
+    p = Paragraph(f"{label} {n}: {rl_inline(cap)}", CAP)
+    p._cap = (label, f"{n}&nbsp;&nbsp;&nbsp;{rl_inline(short_caption(cap))}")
+    return p
+
+
 class Doc(BaseDocTemplate):
     def __init__(self, path):
         super().__init__(str(path), pagesize=A4, leftMargin=2.6 * cm, rightMargin=2.6 * cm, topMargin=2.5 * cm,
@@ -149,6 +172,11 @@ class Doc(BaseDocTemplate):
                 key = f"h{id(g)}"
                 self.canv.bookmarkPage(key)
                 self.notify("TOCEntry", (level, text, self.page - 1, key))
+            if isinstance(g, Paragraph) and getattr(g, "_cap", None) is not None:
+                label, text = g._cap
+                key = f"c{id(g)}"
+                self.canv.bookmarkPage(key)
+                self.notify(label, (0, text, self.page - 1, key))
 
 
 def build_pdf():
@@ -169,7 +197,7 @@ def build_pdf():
     s.append(Image(str(FIG / "bilkent_logo.png"), width=11 * cm, height=11 * cm))
     s.append(PageBreak())
     # contents
-    s.append(Paragraph("Contents", ParagraphStyle("ct", fontName="Serif-Bold", fontSize=20, leading=24,
+    s.append(Paragraph("Table of Contents", ParagraphStyle("ct", fontName="Serif-Bold", fontSize=20, leading=24,
                                                   spaceAfter=14)))
     toc = TableOfContents(dotsMinLevel=1)
     toc.levelStyles = [
@@ -178,6 +206,14 @@ def build_pdf():
         ParagraphStyle("t1", fontName="Serif", fontSize=12, leading=15, leftIndent=46, firstLineIndent=-28),
     ]
     s.append(toc)
+    s.append(PageBreak())
+    for label, title in (("Figure", "List of Figures"), ("Table", "List of Tables")):
+        s.append(Paragraph(title, ParagraphStyle("ct2", fontName="Serif-Bold", fontSize=17, leading=21, spaceBefore=18,
+                                                 spaceAfter=8)))
+        lst = CaptionList(label, dotsMinLevel=0)
+        lst.levelStyles = [ParagraphStyle("t2", fontName="Serif", fontSize=12, leading=17, leftIndent=28,
+                                          firstLineIndent=-28, rightIndent=24)]
+        s.append(lst)
     s.append(PageBreak())
 
     sec = sub = tab = fg = 0
@@ -208,9 +244,12 @@ def build_pdf():
             s.append(para)
         elif kind in ("ul", "ol"):
             items = [ListItem(Paragraph(rl_inline(x), BODY), leftIndent=24) for x in item[1]]
-            s.append(ListFlowable(items, bulletType="bullet" if kind == "ul" else "1",
-                                  start="•" if kind == "ul" else None, bulletFontName="Serif", bulletFontSize=12,
-                                  leftIndent=24, bulletDedent=14, spaceBefore=2, spaceAfter=6))
+            # first item separate, so an introducing sentence stays with it and the rest can break across pages
+            for part, first in ((items[:1], 1), (items[1:], 2)):
+                s.append(ListFlowable(part, bulletType="bullet" if kind == "ul" else "1",
+                                  start="•" if kind == "ul" else first, bulletFontName="Serif", bulletFontSize=12,
+                                  leftIndent=24, bulletDedent=14, spaceBefore=2 if first == 1 else 0,
+                                  spaceAfter=0 if first == 1 else 6))
             after_heading = False
         elif kind == "table":
             _, cap, head, rows, kw = item
@@ -245,7 +284,7 @@ def build_pdf():
                     for r_i in range(len(data)):
                         data[r_i][c_i].style = ParagraphStyle("c", parent=data[r_i][c_i].style, alignment=1)
             t.setStyle(TableStyle(ts))
-            s.append(KeepTogether([Spacer(1, 6), t, Paragraph(f"Table {tab}: {rl_inline(cap)}", CAP)]))
+            s.append(KeepTogether([Spacer(1, 6), t, caption("Table", tab, cap)]))
             after_heading = False
         elif kind == "fig":
             _, f, cap, w = item
@@ -258,7 +297,7 @@ def build_pdf():
                 height = doc.height * 0.62
                 width = height * iw / ih
             s.append(KeepTogether([Spacer(1, 6), Image(str(path), width=width, height=height),
-                                   Paragraph(f"Figure {fg}: {rl_inline(cap)}", CAP)]))
+                                   caption("Figure", fg, cap)]))
             after_heading = False
         if pending and len(s) > start:
             first = s.pop(start)
@@ -279,6 +318,7 @@ def build_pdf():
 def build_docx():
     from docx import Document
     from docx.enum.section import WD_SECTION
+    from docx.enum.style import WD_STYLE_TYPE
     from docx.enum.table import WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
     from docx.oxml import OxmlElement
@@ -340,8 +380,12 @@ def build_docx():
                     elif size:
                         r.font.size = Pt(size)
 
+    for nm in ("Figure Caption", "Table Caption"):
+        st = d.styles.add_style(nm, WD_STYLE_TYPE.PARAGRAPH)
+        st.base_style = normal
+
     def caption(text):
-        c = d.add_paragraph()
+        c = d.add_paragraph(style=text.split()[0] + " Caption")
         c.alignment = WD_ALIGN_PARAGRAPH.CENTER
         c.paragraph_format.space_after = Pt(12)
         add_runs(c, text)
@@ -402,8 +446,12 @@ def build_docx():
         else:
             el = OxmlElement("w:fldChar"); el.set(qn("w:fldCharType"), kind)
         r._r.append(el)
-    ct = d.add_paragraph(); add_runs(ct, "**Contents**", size=20)
+    ct = d.add_paragraph(); add_runs(ct, "**Table of Contents**", size=20)
     field(d.add_paragraph(), r'TOC \o "1-2" \h \z \u')
+    d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    for nm in ("Figure", "Table"):
+        ct = d.add_paragraph(); add_runs(ct, f"**List of {nm}s**", size=17)
+        field(d.add_paragraph(), rf'TOC \h \z \t "{nm} Caption,1"')
     d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
     sec_n = sub = tab = fg = 0

@@ -113,8 +113,8 @@ for name, grid in GRIDS.items():
     for p in grid:
         v = [mf1(y["val"], fit(name, p, X["train"], y["train"], s).predict(X["val"]), VAL_LABELS)
              for s in seeds_for(name, SEL_SEEDS)]
-        rows.append({"params": label(p), "val_macro_f1": round(float(np.mean(v)), 4),
-                     "val_std": round(float(np.std(v)), 4)})
+        rows.append({"params": label(p), "val_macro_f1": round(float(np.mean(v)), 6),
+                     "val_std": round(float(np.std(v)), 6)})
     rows.sort(key=lambda r: -r["val_macro_f1"])
     best[name] = next(p for p in grid if label(p) == rows[0]["params"])
     out["tuning"][name] = {"n_configs": len(grid), "seconds": round(time.perf_counter() - t0, 1), "top": rows[:5],
@@ -140,10 +140,10 @@ for name in GRIDS:
             if s == seeds_for(name, FINAL_SEEDS)[0]:
                 r["test_confusion"] = confusion_matrix(y["test"], pt, labels=LABELS).tolist()
                 r["val_confusion"] = confusion_matrix(y["val"], pv, labels=LABELS).tolist()
-                r["test_per_class_f1"] = [round(x, 4) for x in f1_score(y["test"], pt, labels=LABELS, average=None,
+                r["test_per_class_f1"] = [round(x, 6) for x in f1_score(y["test"], pt, labels=LABELS, average=None,
                                                                          zero_division=0)]
-        summ = {k: {"mean": round(float(np.mean(v)), 4), "std": round(float(np.std(v)), 4),
-                    "min": round(float(np.min(v)), 4), "max": round(float(np.max(v)), 4)}
+        summ = {k: {"mean": round(float(np.mean(v)), 6), "std": round(float(np.std(v)), 6),
+                    "min": round(float(np.min(v)), 6), "max": round(float(np.max(v)), 6)}
                 for k, v in r.items() if isinstance(v, list) and v and isinstance(v[0], float)}
         out["final"][f"{name}_{tag}"] = {"params": r["params"], **summ, "test_confusion": r["test_confusion"],
                                          "val_confusion": r["val_confusion"],
@@ -179,7 +179,7 @@ for name in GRIDS:
             Xtr, ytr = (oversample(X["train"], y["train"], s) if vname == "oversampling" else (X["train"], y["train"]))
             m = fit(name, p, Xtr, ytr, s)
             v.append(mf1(y["val"], m.predict(X["val"]), VAL_LABELS)); t.append(mf1(y["test"], m.predict(X["test"])))
-        res[vname] = {"val": round(float(np.mean(v)), 4), "test": round(float(np.mean(t)), 4)}
+        res[vname] = {"val": round(float(np.mean(v)), 6), "test": round(float(np.mean(t)), 6)}
     out["imbalance"][name] = res
     print(name, res, flush=True)
 
@@ -194,7 +194,7 @@ for name in GRIDS:
     for sname, cols in sets.items():
         v = [mf1(y["val"], fit(name, best[name], X["train"][cols], y["train"], s).predict(X["val"][cols]), VAL_LABELS)
              for s in seeds_for(name, SEL_SEEDS)]
-        res[sname] = round(float(np.mean(v)), 4)
+        res[sname] = round(float(np.mean(v)), 6)
     out["ablation_val"][name] = res
     print(name, res, flush=True)
 
@@ -215,7 +215,7 @@ for name, ms in models.items():
                 Xn = X[k].copy()
                 Xn[CONT] = Xn[CONT] + r.normal(0, 1, Xn[CONT].shape) * (lv * std.to_numpy())
                 sc[k] += [mf1(y[k], m.predict(Xn), labs) for m in ms]
-        res[str(lv)] = {k: round(float(np.mean(v)), 4) for k, v in sc.items()}
+        res[str(lv)] = {k: round(float(np.mean(v)), 6) for k, v in sc.items()}
     out["noise"][name] = res
     print(name, res, flush=True)
 
@@ -243,11 +243,11 @@ for name, ms in models.items():
         row = {}
         for k, labs in (("val", VAL_LABELS), ("test", LABELS)):
             for strat in ("mean", "knn"):
-                row[f"{k}_{strat}"] = round(float(np.mean([mf1(y[k], m.predict(imputed[(k, g, strat)]), labs) for m in ms])), 4)
+                row[f"{k}_{strat}"] = round(float(np.mean([mf1(y[k], m.predict(imputed[(k, g, strat)]), labs) for m in ms])), 6)
             keep = [c for c in F if c not in cols]
             row[f"{k}_retrain"] = round(float(np.mean([mf1(y[k], fit(name, best[name], X["train"][keep], y["train"], s)
                                                             .predict(X[k][keep]), labs)
-                                                        for s in seeds_for(name, SEL_SEEDS)])), 4)
+                                                        for s in seeds_for(name, SEL_SEEDS)])), 6)
         res[g] = row
     out["missing"][name] = res
     print(name, res, flush=True)
@@ -276,8 +276,8 @@ for name in GRIDS:
         tr, te = df[df.Date != d], df[df.Date == d]
         labs = sorted(te[TARGET].unique())
         res[d] = round(float(np.mean([mf1(te[TARGET], fit(name, best[name], tr[F], tr[TARGET].to_numpy(), s)
-                                          .predict(te[F]), labs) for s in seeds_for(name, SEL_SEEDS)])), 4)
-    res["mean"] = round(float(np.mean(list(res.values()))), 4)
+                                          .predict(te[F]), labs) for s in seeds_for(name, SEL_SEEDS)])), 6)
+    res["mean"] = round(float(np.mean(list(res.values()))), 6)
     out["lodo"][name] = res
     print(name, res, flush=True)
 

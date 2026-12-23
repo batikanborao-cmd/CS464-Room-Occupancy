@@ -36,7 +36,7 @@ ax.set_xticks(x, [NAMES[m] for m in M])
 ax.set_ylim(0, 1.1)
 ax.set_ylabel("Macro-F1")
 ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, fc="grey", alpha=0.55, hatch="//"), plt.Rectangle((0, 0), 1, 1, fc="grey")],
-          labels=["Validation (10–11 Jan, classes 0/2/3)", "Test (23 Dec, all classes)"], loc="lower right", fontsize=9)
+          labels=["Validation (10 and 11 Jan, classes 0/2/3)", "Test (23 Dec, all classes)"], loc="lower right", fontsize=9)
 ax.set_title("Tuned models: validation vs. test")
 save(fig, "final_val_test.png")
 
